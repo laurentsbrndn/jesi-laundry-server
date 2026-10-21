@@ -19,3 +19,24 @@ graphify-out/cache/
 # OS / local settings
 .DS_Store
 .claude/settings.local.json
+
+# TypeScript / lint caches
+*.tsbuildinfo
+.eslintcache
+
+# Build output (Vercel compiles on deploy; kept out in case a local build is run)
+dist/
+build/
+
+# Editor / OS
+.idea/
+.vscode/
+Thumbs.db
+
+# Secrets safety net (never commit key material)
+*.pem
+*.key
+
+# Scratch files
+tmp/
+.tmp/
