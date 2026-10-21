@@ -105,4 +105,64 @@ describe('createApp', () => {
       expect(res.headers['cache-control']).toBe('no-store')
     })
   })
+
+  describe('admin routes', () => {
+    const origin = 'http://localhost:5173'
+
+    it('answers an admin preflight with credentials allowed for the allowlisted origin', async () => {
+      const res = await request(createApp())
+        .options('/api/v1/admin/auth/login')
+        .set('Origin', origin)
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'content-type')
+
+      expect(res.status).toBe(204)
+      expect(res.headers['access-control-allow-origin']).toBe(origin)
+      expect(res.headers['access-control-allow-credentials']).toBe('true')
+    })
+
+    it('never allows credentials on public routes', async () => {
+      const res = await request(createApp()).get('/api/v1/health').set('Origin', origin)
+
+      expect(res.headers['access-control-allow-origin']).toBe(origin)
+      expect(res.headers['access-control-allow-credentials']).toBeUndefined()
+    })
+
+    it('does not treat look-alike paths as admin', async () => {
+      const res = await request(createApp()).get('/api/v1/administrators').set('Origin', origin)
+
+      expect(res.headers['access-control-allow-credentials']).toBeUndefined()
+    })
+
+    it('does not give credentials to a foreign origin on admin routes', async () => {
+      const res = await request(createApp())
+        .options('/api/v1/admin/auth/login')
+        .set('Origin', 'https://evil.example')
+        .set('Access-Control-Request-Method', 'POST')
+
+      expect(res.headers['access-control-allow-origin']).toBeUndefined()
+    })
+
+    it('rejects a state-changing admin request without an allowed Origin before any handler runs', async () => {
+      const res = await request(createApp()).post('/api/v1/admin/auth/login').send({})
+
+      expect(res.status).toBe(403)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect((res.body as { error: { code: string } }).error.code).toBe('FORBIDDEN')
+    })
+
+    it('answers 401 for protected admin routes without a session and never caches them', async () => {
+      const res = await request(createApp()).get('/api/v1/admin/auth/me')
+
+      expect(res.status).toBe(401)
+      expect(res.headers['cache-control']).toBe('no-store')
+    })
+
+    it('answers 401 (not a cacheable 404) for unknown admin paths without a session', async () => {
+      const res = await request(createApp()).get('/api/v1/admin/does-not-exist')
+
+      expect(res.status).toBe(401)
+      expect(res.headers['cache-control']).toBe('no-store')
+    })
+  })
 })

@@ -49,3 +49,15 @@ export class BotCheckFailedError extends AppError {
     super('BOT_CHECK_FAILED', message)
   }
 }
+
+export class UnauthenticatedError extends AppError {
+  constructor(message = 'Authentication required') {
+    super('UNAUTHENTICATED', message)
+  }
+}
+
+export class ForbiddenError extends AppError {
+  constructor(message = 'You are not allowed to do this') {
+    super('FORBIDDEN', message)
+  }
+}

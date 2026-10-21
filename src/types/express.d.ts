@@ -1,3 +1,5 @@
+import type { AuthContext } from '../core/auth/auth-context.js'
+
 declare global {
   namespace Express {
     interface Locals {
@@ -5,6 +7,8 @@ declare global {
       requestId: string
       /** Set by the validate middleware: parsed params, query, and body. */
       validated?: Partial<Record<'params' | 'query' | 'body', unknown>>
+      /** Set by requireAuth on admin routes. */
+      auth?: AuthContext
     }
   }
 }

@@ -18,3 +18,7 @@ export function paginated(res: Response, items: readonly unknown[], page: PageIn
   const totalPages = page.total === 0 ? 0 : Math.ceil(page.total / page.pageSize)
   ok(res, items, { ...page, totalPages })
 }
+
+export function noContent(res: Response): void {
+  res.status(204).end()
+}

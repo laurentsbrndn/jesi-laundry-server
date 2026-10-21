@@ -1,0 +1,25 @@
+import { Router } from 'express'
+import { env } from '../../config/env.js'
+import { adminUsersAdminRouter } from '../../modules/admin-users/index.js'
+import { auditAdminRouter } from '../../modules/audit/index.js'
+import type { AuthModule } from '../../modules/auth/index.js'
+import { notFound } from '../middleware/not-found.js'
+import { createOriginCheck } from '../middleware/origin-check.js'
+
+/**
+ * Everything under /api/v1/admin. Order matters:
+ *  1. CSRF Origin check for state-changing requests (also protects login),
+ *  2. login and logout, which need no session,
+ *  3. requireAuth, then every protected route (phase 6 mounts its admin modules here),
+ *  4. a 404 so unknown admin paths never fall through to the cacheable public router.
+ */
+export function createAdminRouter(auth: AuthModule): Router {
+  const router = Router()
+  router.use(createOriginCheck(env.CORS_ORIGINS))
+  router.use('/auth', auth.publicRouter)
+  router.use(auth.requireAuth)
+  router.use('/auth', auth.protectedRouter)
+  router.use(adminUsersAdminRouter, auditAdminRouter)
+  router.use(notFound)
+  return router
+}

@@ -21,6 +21,10 @@ const mailFrom = z
   )
 
 /** "a@x.id, b@y.id" -> ["a@x.id", "b@y.id"], 1 to 5 valid emails. */
+/** Treats `KEY=` (empty) like an unset key so a default applies. */
+const withDefault = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema)
+
 const emailList = z
   .string()
   .transform((value) =>
@@ -61,6 +65,19 @@ const envSchema = z
     RESEND_API_KEY: optional(z.string().min(1)),
     MAIL_FROM: optional(mailFrom),
     INQUIRY_NOTIFY_TO: optional(emailList),
+    SESSION_COOKIE_NAME: withDefault(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Letters, digits, "_" and "-" only')
+        .default('jl_session'),
+    ),
+    SESSION_TTL_DAYS: withDefault(z.coerce.number().int().min(1).max(30).default(7)),
+    COOKIE_SAMESITE: withDefault(z.enum(['lax', 'none']).default('lax')),
+    COOKIE_DOMAIN: optional(
+      z
+        .string()
+        .regex(/^\.?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/, 'Must be a domain such as .example.id'),
+    ),
   })
   .superRefine((value, ctx) => {
     const require = (key: string, message: string) => {

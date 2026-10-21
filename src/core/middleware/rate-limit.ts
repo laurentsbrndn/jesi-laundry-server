@@ -1,4 +1,4 @@
-import type { Request, RequestHandler } from 'express'
+import type { Request, RequestHandler, Response } from 'express'
 import type { Logger } from 'pino'
 import { RateLimitedError } from '../errors/app-error.js'
 import type { RateLimiter } from '../rate-limit/rate-limiter.js'
@@ -6,7 +6,7 @@ import type { RateLimiter } from '../rate-limit/rate-limiter.js'
 interface RateLimitOptions {
   limiter: RateLimiter
   /** Derives the counter key, e.g. from the hashed client IP. */
-  key: (req: Request) => string
+  key: (req: Request, res: Response) => string
   logger: Logger
   /** When the store is down: true lets the request through (default); false rejects with 429. */
   failOpen?: boolean
@@ -28,7 +28,7 @@ export function rateLimit({
     let allowed: boolean
     let resetAt: number
     try {
-      const result = await limiter.limit(key(req))
+      const result = await limiter.limit(key(req, res))
       allowed = result.allowed
       resetAt = result.resetAt
     } catch (error) {

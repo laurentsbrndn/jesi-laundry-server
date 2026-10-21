@@ -20,6 +20,9 @@ describe('parseEnv', () => {
       DATABASE_URL: BASE.DATABASE_URL,
       IP_HASH_SALT: BASE.IP_HASH_SALT,
       TURNSTILE_ENABLED: false,
+      SESSION_COOKIE_NAME: 'jl_session',
+      SESSION_TTL_DAYS: 7,
+      COOKIE_SAMESITE: 'lax',
     })
   })
 
@@ -263,5 +266,64 @@ describe('parseEnv', () => {
         )
       },
     )
+  })
+
+  describe('admin session cookie settings', () => {
+    it('defaults to a 7-day lax cookie named jl_session without a domain', () => {
+      const parsed = parseEnv(BASE)
+
+      expect(parsed.SESSION_COOKIE_NAME).toBe('jl_session')
+      expect(parsed.SESSION_TTL_DAYS).toBe(7)
+      expect(parsed.COOKIE_SAMESITE).toBe('lax')
+      expect(parsed.COOKIE_DOMAIN).toBeUndefined()
+    })
+
+    it('treats empty values as unset', () => {
+      const parsed = parseEnv({
+        ...BASE,
+        SESSION_COOKIE_NAME: '',
+        SESSION_TTL_DAYS: '',
+        COOKIE_SAMESITE: '',
+        COOKIE_DOMAIN: '',
+      })
+
+      expect(parsed).toMatchObject({
+        SESSION_COOKIE_NAME: 'jl_session',
+        SESSION_TTL_DAYS: 7,
+        COOKIE_SAMESITE: 'lax',
+      })
+    })
+
+    it('accepts custom values', () => {
+      const parsed = parseEnv({
+        ...BASE,
+        SESSION_COOKIE_NAME: 'admin-session',
+        SESSION_TTL_DAYS: '14',
+        COOKIE_SAMESITE: 'none',
+        COOKIE_DOMAIN: '.example.id',
+      })
+
+      expect(parsed).toMatchObject({
+        SESSION_COOKIE_NAME: 'admin-session',
+        SESSION_TTL_DAYS: 14,
+        COOKIE_SAMESITE: 'none',
+        COOKIE_DOMAIN: '.example.id',
+      })
+    })
+
+    it.each([
+      ['SESSION_COOKIE_NAME', 'bad name;'],
+      ['SESSION_COOKIE_NAME', 'x'.repeat(65)],
+      ['SESSION_TTL_DAYS', '0'],
+      ['SESSION_TTL_DAYS', '31'],
+      ['SESSION_TTL_DAYS', '1.5'],
+      ['SESSION_TTL_DAYS', 'abc'],
+      ['COOKIE_SAMESITE', 'strict'],
+      ['COOKIE_DOMAIN', 'localhost'],
+      ['COOKIE_DOMAIN', 'https://example.id'],
+      ['COOKIE_DOMAIN', 'a b.example.id'],
+    ])('rejects %s=%j', (key, value) => {
+      expect(() => parseEnv({ ...BASE, [key]: value })).toThrowError(new RegExp(key))
+    })
   })
 })
