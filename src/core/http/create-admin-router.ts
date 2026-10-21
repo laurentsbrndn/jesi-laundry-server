@@ -3,6 +3,7 @@ import { env } from '../../config/env.js'
 import { adminUsersAdminRouter } from '../../modules/admin-users/index.js'
 import { auditAdminRouter } from '../../modules/audit/index.js'
 import { siteAdminRouter } from '../../modules/business-profile/index.js'
+import { catalogAdminRouter } from '../../modules/catalog/index.js'
 import { outletsAdminRouter } from '../../modules/outlets/index.js'
 import type { AuthModule } from '../../modules/auth/index.js'
 import { createMediaAdminRouter } from '../../modules/media/index.js'
@@ -28,6 +29,7 @@ export function createAdminRouter(auth: AuthModule, mediaRouter?: Router): Route
     mediaRouter ?? createMediaAdminRouter(),
     siteAdminRouter,
     outletsAdminRouter,
+    catalogAdminRouter,
   )
   router.use(notFound)
   return router

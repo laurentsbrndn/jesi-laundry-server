@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { nullableField } from '../../core/utils/nullable.js'
+import { rupiahSchema } from '../../core/utils/money.js'
 import { paginationQuery } from '../../core/utils/pagination.js'
 import { phoneSchema } from '../../core/utils/phone.js'
 import { booleanFlag } from '../../core/utils/query.js'
@@ -7,8 +8,6 @@ import { MAX_SLUG_LENGTH, slugSchema } from '../../core/utils/slug.js'
 import { singleLine } from '../../core/utils/text.js'
 import { hhmmSchema, hhmmToMinutes } from '../../core/utils/time.js'
 import { URL_ALLOWLISTS, httpsUrl } from '../../core/utils/url.js'
-
-export const MAX_RUPIAH = 100_000_000
 
 export const idParams = z.object({ id: z.uuid() })
 
@@ -150,22 +149,20 @@ export const operatingHoursBody = z.object({
     ),
 })
 
-const rupiah = z.number().int().min(0).max(MAX_RUPIAH)
-
 export const serviceAreaParams = z.object({ id: z.uuid() })
 
 export const createServiceAreaBody = z.object({
   name: singleLine(2, 100),
-  deliveryFee: rupiah.default(0),
-  freeDeliveryMinOrder: nullableField(rupiah).optional(),
+  deliveryFee: rupiahSchema.default(0),
+  freeDeliveryMinOrder: nullableField(rupiahSchema).optional(),
   isActive: z.boolean().default(true),
 })
 
 export const updateServiceAreaBody = z
   .object({
     name: singleLine(2, 100).optional(),
-    deliveryFee: rupiah.optional(),
-    freeDeliveryMinOrder: nullableField(rupiah).optional(),
+    deliveryFee: rupiahSchema.optional(),
+    freeDeliveryMinOrder: nullableField(rupiahSchema).optional(),
     isActive: z.boolean().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
