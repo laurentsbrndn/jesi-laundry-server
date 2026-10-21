@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DbTransaction, TransactionRunner } from '../../core/db/transaction.js'
-import { ConflictError, NotFoundError } from '../../core/errors/app-error.js'
+import { ConflictError, NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import type { AdminUserRow, AdminUsersRepository } from './admin-users.repository.js'
 import { createAdminUsersService } from './admin-users.service.js'
 
@@ -23,6 +23,9 @@ function user(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
 
 function setup(options: { users?: AdminUserRow[]; activeOwners?: number } = {}) {
   const users = new Map((options.users ?? [user()]).map((row) => [row.id, row]))
+  const findByEmail = vi.fn((email: string) =>
+    Promise.resolve([...users.values()].find((row) => row.email === email) ?? null),
+  )
   const findById = vi.fn((id: string) => Promise.resolve(users.get(id) ?? null))
   const create = vi.fn((data: { email: string; name: string; role: 'OWNER' | 'EDITOR' }) =>
     Promise.resolve(user({ id: 'new-1', email: data.email, name: data.name, role: data.role })),
@@ -44,6 +47,7 @@ function setup(options: { users?: AdminUserRow[]; activeOwners?: number } = {}) 
   const repository = {
     findPage,
     findById,
+    findByEmail,
     create,
     update,
     delete: remove,
@@ -321,5 +325,109 @@ describe('admin users service: reset password', () => {
       context.service.resetPassword(ACTOR, 'missing', 'a replacement passphrase'),
     ).rejects.toBeInstanceOf(NotFoundError)
     expect(context.revokeAll).not.toHaveBeenCalled()
+  })
+})
+
+describe('admin users service: recoverAccount (command line)', () => {
+  const input = { email: 'Staff@Example.ID', password: 'a replacement passphrase', activate: false }
+
+  it('sets the new password, ends every session, and audits it as a CLI action without an author', async () => {
+    const { service, update, revokeAll, record, hashPassword } = setup()
+
+    const result = await service.recoverAccount(input)
+
+    expect(result).toEqual({ id: 'staff-1', email: 'staff@example.id', activated: false })
+    expect(hashPassword).toHaveBeenCalledWith('a replacement passphrase')
+    expect(update).toHaveBeenCalledWith(
+      'staff-1',
+      { passwordHash: 'hashed:a replacement passphrase' },
+      TX,
+    )
+    expect(revokeAll).toHaveBeenCalledWith('staff-1', TX)
+    expect(record).toHaveBeenCalledWith(
+      {
+        adminUserId: null,
+        action: 'UPDATE',
+        entityType: 'admin_user',
+        entityId: 'staff-1',
+        metadata: { fields: ['password'], source: 'cli', activated: false },
+      },
+      TX,
+    )
+    expect(JSON.stringify(record.mock.calls)).not.toContain('replacement')
+  })
+
+  it('looks the account up by lowercased email', async () => {
+    const { service } = setup()
+
+    await expect(
+      service.recoverAccount({ ...input, email: '  STAFF@example.id ' }),
+    ).resolves.toBeDefined()
+  })
+
+  it('re-enables a deactivated account only when asked', async () => {
+    const inactive = () => setup({ users: [user({ isActive: false })] })
+    const without = inactive()
+    const withActivate = inactive()
+
+    await without.service.recoverAccount(input)
+    const result = await withActivate.service.recoverAccount({ ...input, activate: true })
+
+    expect(without.update).toHaveBeenCalledWith(
+      'staff-1',
+      { passwordHash: 'hashed:a replacement passphrase' },
+      TX,
+    )
+    expect(withActivate.update).toHaveBeenCalledWith(
+      'staff-1',
+      { passwordHash: 'hashed:a replacement passphrase', isActive: true },
+      TX,
+    )
+    expect(result.activated).toBe(true)
+    expect(withActivate.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { fields: ['password', 'isActive'], source: 'cli', activated: true },
+      }),
+      TX,
+    )
+  })
+
+  it('does not report activation for an account that was already active', async () => {
+    const { service, update } = setup()
+
+    const result = await service.recoverAccount({ ...input, activate: true })
+
+    expect(result.activated).toBe(false)
+    expect(update).toHaveBeenCalledWith(
+      'staff-1',
+      { passwordHash: 'hashed:a replacement passphrase' },
+      TX,
+    )
+  })
+
+  it('refuses an unknown account before hashing or writing anything', async () => {
+    const { service, hashPassword, update, revokeAll, record } = setup()
+
+    await expect(
+      service.recoverAccount({ ...input, email: 'nobody@example.id' }),
+    ).rejects.toBeInstanceOf(NotFoundError)
+    expect(hashPassword).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+    expect(revokeAll).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['too short', 'short'],
+    ['too long', 'x'.repeat(129)],
+    ['empty', ''],
+  ])('rejects a password that is %s without touching anything', async (_case, password) => {
+    const { service, hashPassword, update } = setup()
+
+    await expect(service.recoverAccount({ ...input, password })).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    expect(hashPassword).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
   })
 })

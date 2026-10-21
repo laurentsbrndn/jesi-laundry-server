@@ -19,3 +19,7 @@ const service = createAdminUsersService({
 export const adminUsersAdminRouter = createAdminUsersAdminRouter(
   createAdminUsersController(service),
 )
+
+/** Account recovery used by the `admin:reset-password` command. */
+export const recoverAdminAccount = (input: Parameters<typeof service.recoverAccount>[0]) =>
+  service.recoverAccount(input)

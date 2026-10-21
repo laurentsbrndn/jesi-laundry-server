@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1792586317.9849732,
-    "seen": 1792586872.502929,
-    "ast_hash": "ccea082c3e6fc086747530f309db8ea8",
+    "mtime": 1792591484.7701046,
+    "seen": 1792591717.934912,
+    "ast_hash": "0c274db97e684d21da500e999d07bffd",
     "semantic_hash": ""
   },
   "src/config/env.test.ts": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "tsconfig.json": {
-    "mtime": 1792578092.4330804,
-    "seen": 1792578219.518282,
-    "ast_hash": "a3e1bf127d1a3444f8699d71a599b283",
+    "mtime": 1792591484.7704906,
+    "seen": 1792591717.937147,
+    "ast_hash": "b014c340af26991957d970a2e082c5b9",
     "semantic_hash": ""
   },
   "vercel.json": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1792588467.2879546,
-    "seen": 1792588468.796244,
-    "ast_hash": "ba14a000e00b998361682f8b4dc42e3a",
+    "mtime": 1792591716.3684635,
+    "seen": 1792591717.937195,
+    "ast_hash": "657f1c9da2ab90a3d73cccc56413dc68",
     "semantic_hash": ""
   },
   "docs/PROMPT_JESI_LAUNDRY_BACKEND.md": {
@@ -1092,9 +1092,9 @@
     "semantic_hash": ""
   },
   "src/modules/admin-users/admin-users.repository.ts": {
-    "mtime": 1792587692.6793928,
-    "seen": 1792588468.794519,
-    "ast_hash": "172f8eebeab92f566c7b7b56a21c8b3a",
+    "mtime": 1792591484.7374256,
+    "seen": 1792591717.935861,
+    "ast_hash": "1ae8125c453c4b3fb976034850e6bf5d",
     "semantic_hash": ""
   },
   "src/modules/admin-users/admin-users.schema.test.ts": {
@@ -1110,21 +1110,21 @@
     "semantic_hash": ""
   },
   "src/modules/admin-users/admin-users.service.test.ts": {
-    "mtime": 1792587923.674854,
-    "seen": 1792588468.7945201,
-    "ast_hash": "eab7deb02c242c3aa64c428ad7d33a33",
+    "mtime": 1792591554.9681342,
+    "seen": 1792591717.9358861,
+    "ast_hash": "6ba6e7c24288dd693aa0c68d75be32d7",
     "semantic_hash": ""
   },
   "src/modules/admin-users/admin-users.service.ts": {
-    "mtime": 1792587684.2916014,
-    "seen": 1792588468.794521,
-    "ast_hash": "989ad42ca7c9d770b387360347ad46c5",
+    "mtime": 1792591485.3111331,
+    "seen": 1792591717.9358861,
+    "ast_hash": "9f56f9b9da95a7535ad2af88996ef634",
     "semantic_hash": ""
   },
   "src/modules/admin-users/index.ts": {
-    "mtime": 1792587684.6765366,
-    "seen": 1792588468.794521,
-    "ast_hash": "c4f614424a32133c48b69a2b6191d66d",
+    "mtime": 1792591484.7378695,
+    "seen": 1792591717.935887,
+    "ast_hash": "c5eb063896b3dfe031eb9698238bdd35",
     "semantic_hash": ""
   },
   "src/modules/audit/audit.admin.routes.ts": {
@@ -1263,6 +1263,30 @@
     "mtime": 1792588161.6699536,
     "seen": 1792588468.796085,
     "ast_hash": "3a63873e1fea662075a6fec20388d684",
+    "semantic_hash": ""
+  },
+  "scripts/admin-reset-password.ts": {
+    "mtime": 1792591602.3643186,
+    "seen": 1792591717.934967,
+    "ast_hash": "8960c00b2e52dfafaefcbe4a3758f839",
+    "semantic_hash": ""
+  },
+  "src/cli/admin-reset-password.test.ts": {
+    "mtime": 1792591554.7947905,
+    "seen": 1792591717.934968,
+    "ast_hash": "31166f1849b61aa6056eb2cf4fb303a5",
+    "semantic_hash": ""
+  },
+  "src/cli/admin-reset-password.ts": {
+    "mtime": 1792591485.0965698,
+    "seen": 1792591717.9349692,
+    "ast_hash": "8b0020a8a81e15f1e91028eeeb9904c2",
+    "semantic_hash": ""
+  },
+  "tests/integration/admin-recovery.test.ts": {
+    "mtime": 1792591571.7240806,
+    "seen": 1792591717.937052,
+    "ast_hash": "fe5d2400c8d738cd5e058cb0e5938606",
     "semantic_hash": ""
   }
 }

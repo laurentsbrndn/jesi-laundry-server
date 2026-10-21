@@ -65,6 +65,10 @@ export function createAdminUsersRepository(client: AdminUsersDb) {
       return (tx ?? client).adminUser.findUnique({ where: { id }, select: adminUserSelect })
     },
 
+    findByEmail(email: string, tx?: AdminUsersDb) {
+      return (tx ?? client).adminUser.findUnique({ where: { email }, select: adminUserSelect })
+    },
+
     create(data: NewAdminUser, tx: AdminUsersDb) {
       return tx.adminUser.create({ data, select: adminUserSelect })
     },

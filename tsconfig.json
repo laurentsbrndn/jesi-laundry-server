@@ -17,6 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "prisma", "*.ts"],
+  "include": ["src", "tests", "prisma", "scripts", "*.ts"],
   "exclude": ["node_modules", "src/generated"]
 }

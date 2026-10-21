@@ -1,6 +1,7 @@
 import type { DbTransaction, TransactionRunner } from '../../core/db/transaction.js'
-import { ConflictError, NotFoundError } from '../../core/errors/app-error.js'
+import { ConflictError, NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import type { AuditService } from '../audit/index.js'
+import { newPasswordSchema } from '../auth/index.js'
 import { toAdminUserDto, type AdminUserDto } from './admin-users.mapper.js'
 import type {
   AdminUserChanges,
@@ -147,6 +148,51 @@ export function createAdminUsersService({
           tx,
         )
       })
+    },
+
+    /**
+     * Account recovery for the command line, with no signed-in actor (the audit row has no author and
+     * `source: 'cli'`). Sets a new password, ends every session, and can re-enable a locked account.
+     */
+    async recoverAccount(input: {
+      email: string
+      password: string
+      activate: boolean
+    }): Promise<{ id: string; email: string; activated: boolean }> {
+      const parsed = newPasswordSchema.safeParse(input.password)
+      if (!parsed.success) {
+        throw new ValidationError([
+          {
+            path: 'password',
+            message: parsed.error.issues[0]?.message ?? 'Invalid password',
+            code: 'custom',
+          },
+        ])
+      }
+      const user = await repository.findByEmail(input.email.trim().toLowerCase())
+      if (user === null) throw new NotFoundError('Admin user not found')
+
+      const passwordHash = await hashPassword(input.password)
+      const activated = input.activate && !user.isActive
+      await transaction(async (tx) => {
+        await repository.update(user.id, { passwordHash, ...(activated && { isActive: true }) }, tx)
+        await sessions.revokeAll(user.id, tx)
+        await audit.record(
+          {
+            adminUserId: null,
+            action: 'UPDATE',
+            entityType: 'admin_user',
+            entityId: user.id,
+            metadata: {
+              fields: activated ? ['password', 'isActive'] : ['password'],
+              source: 'cli',
+              activated,
+            },
+          },
+          tx,
+        )
+      })
+      return { id: user.id, email: user.email, activated }
     },
 
     /** The OWNER sets the new password; every session of that user ends. */
