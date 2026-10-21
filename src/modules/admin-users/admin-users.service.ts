@@ -1,3 +1,4 @@
+import type { Actor } from '../../core/auth/actor.js'
 import type { DbTransaction, TransactionRunner } from '../../core/db/transaction.js'
 import { ConflictError, NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import type { AuditService } from '../audit/index.js'
@@ -16,12 +17,6 @@ interface AdminUsersServiceDeps {
   transaction: TransactionRunner
   sessions: { revokeAll: (userId: string, tx: DbTransaction) => Promise<void> }
   hashPassword: (password: string) => Promise<string>
-}
-
-/** The signed-in OWNER making the change, plus the hashed IP for the audit row. */
-export interface Actor {
-  id: string
-  ipHash: string
 }
 
 export interface AdminUsersQuery {

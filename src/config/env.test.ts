@@ -23,6 +23,7 @@ describe('parseEnv', () => {
       SESSION_COOKIE_NAME: 'jl_session',
       SESSION_TTL_DAYS: 7,
       COOKIE_SAMESITE: 'lax',
+      CLOUDINARY_FOLDER: 'jesi-laundry',
     })
   })
 
@@ -155,6 +156,9 @@ describe('parseEnv', () => {
         /required in production/,
       )
       const productionExtras = {
+        CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+        CLOUDINARY_API_KEY: '123456789012345',
+        CLOUDINARY_API_SECRET: 'secret-value',
         TURNSTILE_ENABLED: 'true',
         TURNSTILE_SECRET_KEY: 'secret',
         RESEND_API_KEY: 're_test',
@@ -178,6 +182,9 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
+      CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'secret-value',
       TURNSTILE_ENABLED: 'true',
       TURNSTILE_SECRET_KEY: 'secret',
       ...MAIL,
@@ -324,6 +331,82 @@ describe('parseEnv', () => {
       ['COOKIE_DOMAIN', 'a b.example.id'],
     ])('rejects %s=%j', (key, value) => {
       expect(() => parseEnv({ ...BASE, [key]: value })).toThrowError(new RegExp(key))
+    })
+  })
+
+  describe('Cloudinary', () => {
+    const CLOUD = {
+      CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'secret-value',
+    }
+    const PRODUCTION = {
+      NODE_ENV: 'production',
+      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'token',
+      TURNSTILE_ENABLED: 'true',
+      TURNSTILE_SECRET_KEY: 'secret',
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'noreply@example.id',
+      INQUIRY_NOTIFY_TO: 'owner@example.id',
+    }
+
+    it('is optional outside production and the folder defaults to jesi-laundry', () => {
+      const parsed = parseEnv(BASE)
+
+      expect(parsed.CLOUDINARY_CLOUD_NAME).toBeUndefined()
+      expect(parsed.CLOUDINARY_FOLDER).toBe('jesi-laundry')
+    })
+
+    it('treats empty values as unset', () => {
+      const parsed = parseEnv({
+        ...BASE,
+        CLOUDINARY_CLOUD_NAME: '',
+        CLOUDINARY_API_KEY: '',
+        CLOUDINARY_API_SECRET: '',
+        CLOUDINARY_FOLDER: '',
+      })
+
+      expect(parsed.CLOUDINARY_API_KEY).toBeUndefined()
+      expect(parsed.CLOUDINARY_FOLDER).toBe('jesi-laundry')
+    })
+
+    it('accepts the three credentials together', () => {
+      expect(parseEnv({ ...BASE, ...CLOUD })).toMatchObject(CLOUD)
+    })
+
+    it.each(Object.keys(CLOUD))('requires the other credentials when only %s is set', (key) => {
+      const only = { [key]: CLOUD[key as keyof typeof CLOUD] }
+      const missing = Object.keys(CLOUD).filter((name) => name !== key)
+
+      const attempt = () => parseEnv({ ...BASE, ...only })
+
+      expect(attempt).toThrowError(new RegExp(missing[0] ?? ''))
+      expect(attempt).toThrowError(new RegExp(missing[1] ?? ''))
+    })
+
+    it.each(['team/uploads', 'jesi-laundry', 'a_b-c'])('accepts the folder %s', (folder) => {
+      expect(parseEnv({ ...BASE, CLOUDINARY_FOLDER: folder }).CLOUDINARY_FOLDER).toBe(folder)
+    })
+
+    it.each(['/leading', 'trailing/', 'a//b', 'a/../b', 'has space', 'x'.repeat(101)])(
+      'rejects the folder %j',
+      (folder) => {
+        expect(() => parseEnv({ ...BASE, CLOUDINARY_FOLDER: folder })).toThrowError(
+          /CLOUDINARY_FOLDER/,
+        )
+      },
+    )
+
+    it('rejects an unsafe cloud name', () => {
+      expect(() =>
+        parseEnv({ ...BASE, ...CLOUD, CLOUDINARY_CLOUD_NAME: 'bad name/..' }),
+      ).toThrowError(/CLOUDINARY_CLOUD_NAME/)
+    })
+
+    it('requires the credentials in production', () => {
+      expect(() => parseEnv({ ...BASE, ...PRODUCTION })).toThrowError(/required in production/)
+      expect(parseEnv({ ...BASE, ...PRODUCTION, ...CLOUD }).NODE_ENV).toBe('production')
     })
   })
 })

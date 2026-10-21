@@ -22,6 +22,8 @@ interface CreateAppOptions {
   inquiriesRouter?: Router
   /** Replaces the auth module, e.g. with test limiters and a fixed clock (tests). */
   auth?: AuthModule
+  /** Replaces the admin media router, e.g. with a fake Cloudinary (tests). */
+  mediaAdminRouter?: Router
 }
 
 const ADMIN_PREFIX = '/api/v1/admin'
@@ -53,7 +55,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use('/api/v1', healthPublicRouter)
   // Admin goes before the public router, whose cache headers must never apply to admin responses.
-  app.use('/api/v1/admin', createAdminRouter(options.auth ?? createAuthModule()))
+  app.use(
+    '/api/v1/admin',
+    createAdminRouter(options.auth ?? createAuthModule(), options.mediaAdminRouter),
+  )
   app.use(
     '/api/v1',
     createPublicRouter(

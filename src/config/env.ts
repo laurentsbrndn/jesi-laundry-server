@@ -65,6 +65,21 @@ const envSchema = z
     RESEND_API_KEY: optional(z.string().min(1)),
     MAIL_FROM: optional(mailFrom),
     INQUIRY_NOTIFY_TO: optional(emailList),
+    CLOUDINARY_CLOUD_NAME: optional(
+      z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Letters, digits, "_" and "-" only'),
+    ),
+    CLOUDINARY_API_KEY: optional(z.string().min(1).max(100)),
+    CLOUDINARY_API_SECRET: optional(z.string().min(1).max(200)),
+    CLOUDINARY_FOLDER: withDefault(
+      z
+        .string()
+        .max(100)
+        .regex(
+          /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/,
+          'Folder path without leading or trailing slash',
+        )
+        .default('jesi-laundry'),
+    ),
     SESSION_COOKIE_NAME: withDefault(
       z
         .string()
@@ -103,6 +118,22 @@ const envSchema = z
     }
     if (production && !mailConfigured) {
       require('RESEND_API_KEY', 'Required in production')
+    }
+
+    // Cloudinary: all three credentials or none; media uploads cannot work without them in production.
+    const cloudinary = [
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_API_KEY',
+      'CLOUDINARY_API_SECRET',
+    ] as const
+    const cloudinarySet = cloudinary.filter((key) => value[key] !== undefined)
+    if (cloudinarySet.length > 0 && cloudinarySet.length < cloudinary.length) {
+      for (const key of cloudinary.filter((name) => value[name] === undefined)) {
+        require(key, 'Required when another CLOUDINARY_* credential is set')
+      }
+    }
+    if (production && cloudinarySet.length === 0) {
+      require('CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET are required in production')
     }
 
     // The Upstash pair is all-or-nothing, and mandatory in production (spec §8).

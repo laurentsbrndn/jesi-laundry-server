@@ -3,6 +3,7 @@ import { env } from '../../config/env.js'
 import { adminUsersAdminRouter } from '../../modules/admin-users/index.js'
 import { auditAdminRouter } from '../../modules/audit/index.js'
 import type { AuthModule } from '../../modules/auth/index.js'
+import { createMediaAdminRouter } from '../../modules/media/index.js'
 import { notFound } from '../middleware/not-found.js'
 import { createOriginCheck } from '../middleware/origin-check.js'
 
@@ -13,13 +14,13 @@ import { createOriginCheck } from '../middleware/origin-check.js'
  *  3. requireAuth, then every protected route (phase 6 mounts its admin modules here),
  *  4. a 404 so unknown admin paths never fall through to the cacheable public router.
  */
-export function createAdminRouter(auth: AuthModule): Router {
+export function createAdminRouter(auth: AuthModule, mediaRouter?: Router): Router {
   const router = Router()
   router.use(createOriginCheck(env.CORS_ORIGINS))
   router.use('/auth', auth.publicRouter)
   router.use(auth.requireAuth)
   router.use('/auth', auth.protectedRouter)
-  router.use(adminUsersAdminRouter, auditAdminRouter)
+  router.use(adminUsersAdminRouter, auditAdminRouter, mediaRouter ?? createMediaAdminRouter())
   router.use(notFound)
   return router
 }

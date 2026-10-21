@@ -4,10 +4,11 @@ import type { AuthModule } from '../../src/modules/auth/index.js'
 
 /** The real app against the Neon test branch, with the public rate limit out of the way. */
 export function createTestApp(
-  options: { inquiriesRouter?: Router; auth?: AuthModule } = {},
+  options: { inquiriesRouter?: Router; auth?: AuthModule; mediaAdminRouter?: Router } = {},
 ): Express {
   return createApp({
     ...(options.auth !== undefined && { auth: options.auth }),
+    ...(options.mediaAdminRouter !== undefined && { mediaAdminRouter: options.mediaAdminRouter }),
     ...(options.inquiriesRouter !== undefined && { inquiriesRouter: options.inquiriesRouter }),
     publicLimiter: {
       limit: () => Promise.resolve({ allowed: true, remaining: 1000, resetAt: 0 }),

@@ -1,4 +1,4 @@
-import type { Express } from 'express'
+import type { Express, Router } from 'express'
 import request from 'supertest'
 import { createAuthModule } from '../../src/modules/auth/index.js'
 import { createMemoryRateLimiter } from '../../src/core/rate-limit/memory-rate-limiter.js'
@@ -83,14 +83,27 @@ export interface TestAdminApp {
 
 /** The real app with fresh in-memory limiters (5 per 15 minutes), unless others are given. */
 export function createAdminTestApp(
-  limiters: Partial<{ loginLimiter: RateLimiter; passwordLimiter: RateLimiter }> = {},
+  limiters: Partial<{
+    loginLimiter: RateLimiter
+    passwordLimiter: RateLimiter
+    mediaAdminRouter: Router
+  }> = {},
 ): TestAdminApp {
   const loginLimiter =
     limiters.loginLimiter ?? createMemoryRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 })
   const passwordLimiter =
     limiters.passwordLimiter ?? createMemoryRateLimiter({ limit: 5, windowMs: 15 * 60 * 1000 })
   const auth = createAuthModule({ loginLimiter, passwordLimiter })
-  return { app: createTestApp({ auth }), loginLimiter, passwordLimiter }
+  return {
+    app: createTestApp({
+      auth,
+      ...(limiters.mediaAdminRouter !== undefined && {
+        mediaAdminRouter: limiters.mediaAdminRouter,
+      }),
+    }),
+    loginLimiter,
+    passwordLimiter,
+  }
 }
 
 export function login(app: Express, email: string, password: string, ip = '203.0.113.7') {
