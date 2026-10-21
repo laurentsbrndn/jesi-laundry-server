@@ -10,8 +10,8 @@ export function ok(res: Response, data: unknown, meta?: Record<string, unknown>)
   res.status(200).json(meta === undefined ? { data } : { data, meta })
 }
 
-export function created(res: Response, data: unknown): void {
-  res.status(201).json({ data })
+export function created(res: Response, data: unknown, meta?: Record<string, unknown>): void {
+  res.status(201).json(meta === undefined ? { data } : { data, meta })
 }
 
 export function paginated(res: Response, items: readonly unknown[], page: PageInput): void {

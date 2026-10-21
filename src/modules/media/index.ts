@@ -6,6 +6,7 @@ import { logger } from '../../core/logger.js'
 import { createMediaStorage } from '../../core/media/create-media-storage.js'
 import type { MediaStorage } from '../../core/media/media-storage.js'
 import { auditService } from '../audit/index.js'
+import { createAssertMediaExists } from './media.references.js'
 import { createMediaAdminRouter as buildAdminRouter } from './media.admin.routes.js'
 import { createMediaController } from './media.controller.js'
 import { createMediaRepository } from './media.repository.js'
@@ -31,3 +32,8 @@ export function createMediaAdminRouter(overrides: MediaOverrides = {}): Router {
   })
   return buildAdminRouter(createMediaController(service, storage?.folder ?? env.CLOUDINARY_FOLDER))
 }
+
+export type { AssertMediaExists } from './media.references.js'
+
+/** Fails with a 400 on the field when a referenced media id does not exist (null and undefined pass). */
+export const assertMediaExists = createAssertMediaExists(createMediaRepository(prisma))

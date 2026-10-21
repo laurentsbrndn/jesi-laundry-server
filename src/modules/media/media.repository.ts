@@ -98,6 +98,15 @@ export function createMediaRepository(client: MediaDb) {
       return (tx ?? client).mediaAsset.findUnique({ where: { id }, select: adminSelect })
     },
 
+    /** Which of these ids belong to existing media. */
+    async findExistingIds(ids: readonly string[]): Promise<string[]> {
+      const rows = await client.mediaAsset.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true },
+      })
+      return rows.map((row) => row.id)
+    },
+
     async publicIdExists(publicId: string): Promise<boolean> {
       const row = await client.mediaAsset.findUnique({ where: { publicId }, select: { id: true } })
       return row !== null

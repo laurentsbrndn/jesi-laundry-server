@@ -292,3 +292,24 @@ Decisions and findings:
 6. **Not configured** (local development): `sign` and `register` answer 500 `INTERNAL_ERROR` "Media storage is not configured"; list and alt-text edits still work.
 7. **Dependency note**: the SDK is imported as `import { v2 } from 'cloudinary'` and works under NodeNext, tsx, and Vitest. It is configured once at startup (`config`), not per call.
 8. **Verification**: unit tests (adapter with a fake SDK, schemas, service with fake storage and repository) and integration tests on the Neon `test` branch with a fake Cloudinary: role matrix, Origin check, sign shape, register rules and cleanup, client-supplied metadata ignored, search and pagination, `usageCount`, alt text, delete for each of the eight referencing tables, the 50-usage cap, Cloudinary failure after the row delete, audit atomicity, and no secret in any response. A temporary script also walked every endpoint with `curl` against the test branch and a fake Cloudinary. **No call was made to the real Cloudinary account**; the owner's explicit go-ahead is required before the prepared one-time round trip (upload, register, delete) is run.
+
+### 13.3 — Business profile and outlets (implemented 2026-10-21)
+
+Endpoints under `/api/v1/admin`. **OWNER only**: `GET, PATCH /site`; `GET, POST /outlets`; `PATCH /outlets/reorder`; `GET, PATCH, DELETE /outlets/:id`; `POST /outlets/:id/set-primary`; `PUT /outlets/:id/operating-hours`. **OWNER and EDITOR**: `GET, POST /outlets/:id/service-areas`; `PATCH /outlets/:id/service-areas/reorder`; `PATCH, DELETE /service-areas/:id`. Roles are set per route, so an EDITOR reaches service areas without reaching the rest of `/outlets`. No new dependency, no migration, no new environment variable.
+
+Decisions:
+
+1. **Primary outlet.** A new outlet becomes primary only when it is active and no primary exists. `set-primary` needs an active target, clears the old flag and sets the new one in one transaction, and is a no-op (no audit row) for the current primary. The primary outlet cannot be deleted or deactivated (409); `isPrimary` and `sortOrder` are not accepted on create or PATCH.
+2. **URLs** must be `https`, carry no credentials, and match a per-field host allowlist (subdomains allowed; table in `core/utils/url.ts`). Look-alike hosts such as `instagram.com.evil.example` are rejected.
+3. **Missing profile.** `GET /site` answers 404 "Business profile is not set up"; `PATCH /site` creates the row (audit `CREATE`) and then requires `name` and `whatsappNumber`. `name` and `whatsappNumber` can be changed but never cleared; other optional fields are cleared with `null` or an empty string.
+4. **Operating hours** are `"HH:mm"`, exactly 7 entries (days 1 to 7 once), closing strictly after opening; a closed day carries no times. `24:00` is not accepted (use `23:59`). Replacement is delete-then-create in one transaction.
+5. **Slugs** are generated from the name (diacritics removed, max 120) and made unique with `-2`, `-3`; a supplied slug that is taken gives 409; a name that yields an empty slug gives 400 on `name`. Changing a slug changes the public URL at once (no redirect).
+6. **Coordinates** outside Indonesia are saved and reported as `meta.warnings` (`field: 'latitude,longitude'`); `meta` is absent otherwise.
+7. **Reorder** takes 1 to 100 unique ids, all must exist (service areas: must belong to that outlet), renumbers 1…n in one transaction, answers 204; otherwise 400 and nothing changes.
+8. **Media references** (`logoId`, `ogImageId`, `photoId`) are checked by `assertMediaExists` (media module) and fail with 400 on the field instead of a foreign-key error.
+9. **Audit** rows are written in the same transaction (`business_profile` with entity id `1`, `outlet`, `service_area`); metadata holds field names (and a count for reorder), never values. Deleting an outlet cascades hours and service areas; inquiries keep their rows with `outletId` set to NULL.
+10. **Public cache** is unchanged: edits show on the public API within about 60 seconds.
+
+Findings: the first integration run showed that firing requests in parallel against one service area made a delete race a patch (expected, not a bug), so role-matrix calls now run in sequence.
+
+Verification: unit tests for the new helpers, schemas, services, and mapper, and integration tests on the Neon `test` branch (`admin-site`, `admin-outlets`): role matrix, Origin check, CRUD, filters and pagination, slug rules, primary rules including an atomicity test with a failing audit write, hours replacement and invalid shapes, reorder scope, cascade, audit rows, no secrets, and public checks (`/site`, `/outlets`, `/outlets/:slug` reflect admin edits; deactivated outlets and areas disappear). These run over real HTTP through the full app, so no separate curl walk was made. No external service was called.

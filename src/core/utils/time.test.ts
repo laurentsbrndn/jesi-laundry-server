@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minutesToHHmm } from './time.js'
+import { hhmmSchema, hhmmToMinutes, minutesToHHmm } from './time.js'
 
 describe('minutesToHHmm', () => {
   it.each([
@@ -11,4 +11,28 @@ describe('minutesToHHmm', () => {
   ])('%i -> %s', (minutes, expected) => {
     expect(minutesToHHmm(minutes)).toBe(expected)
   })
+})
+
+describe('hhmmToMinutes and hhmmSchema', () => {
+  it.each([
+    ['00:00', 0],
+    ['07:00', 420],
+    ['08:05', 485],
+    ['21:00', 1260],
+    ['23:59', 1439],
+  ])('%s -> %i and back', (value, minutes) => {
+    expect(hhmmToMinutes(value)).toBe(minutes)
+    expect(minutesToHHmm(minutes)).toBe(value)
+  })
+
+  it.each(['07:00', '00:00', '23:59', '12:30'])('accepts %s', (value) => {
+    expect(hhmmSchema.safeParse(value).success).toBe(true)
+  })
+
+  it.each(['24:00', '7:00', '07:60', '07-00', '0700', '', '07:00:00', ' 07:00', '25:00', 'ab:cd'])(
+    'rejects %j',
+    (value) => {
+      expect(hhmmSchema.safeParse(value).success).toBe(false)
+    },
+  )
 })

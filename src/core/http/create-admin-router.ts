@@ -2,6 +2,8 @@ import { Router } from 'express'
 import { env } from '../../config/env.js'
 import { adminUsersAdminRouter } from '../../modules/admin-users/index.js'
 import { auditAdminRouter } from '../../modules/audit/index.js'
+import { siteAdminRouter } from '../../modules/business-profile/index.js'
+import { outletsAdminRouter } from '../../modules/outlets/index.js'
 import type { AuthModule } from '../../modules/auth/index.js'
 import { createMediaAdminRouter } from '../../modules/media/index.js'
 import { notFound } from '../middleware/not-found.js'
@@ -20,7 +22,13 @@ export function createAdminRouter(auth: AuthModule, mediaRouter?: Router): Route
   router.use('/auth', auth.publicRouter)
   router.use(auth.requireAuth)
   router.use('/auth', auth.protectedRouter)
-  router.use(adminUsersAdminRouter, auditAdminRouter, mediaRouter ?? createMediaAdminRouter())
+  router.use(
+    adminUsersAdminRouter,
+    auditAdminRouter,
+    mediaRouter ?? createMediaAdminRouter(),
+    siteAdminRouter,
+    outletsAdminRouter,
+  )
   router.use(notFound)
   return router
 }
