@@ -1,6 +1,9 @@
 import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createApp } from './create-app.js'
+
+// The health route pings the database; these tests are about HTTP behaviour only.
+vi.mock('../db/prisma.js', () => ({ prisma: { $queryRaw: vi.fn().mockResolvedValue([]) } }))
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 

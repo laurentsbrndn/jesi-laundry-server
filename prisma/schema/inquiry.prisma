@@ -1,0 +1,32 @@
+/// Contact form / pickup request submitted from the public website. Contains personal data (see §7 retention).
+model Inquiry {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  type              InquiryType   @default(GENERAL)
+  name              String        @db.VarChar(100)
+  phone             String        @db.VarChar(20)
+  email             String?       @db.VarChar(254)
+  message           String        @db.VarChar(2000)
+  serviceId         String?       @map("service_id") @db.Uuid
+  outletId          String?       @map("outlet_id") @db.Uuid
+  pickupAddress     String?       @map("pickup_address") @db.VarChar(500)
+  preferredPickupAt DateTime?     @map("preferred_pickup_at") @db.Timestamptz(6)
+  status            InquiryStatus @default(NEW)
+  adminNote         String?       @map("admin_note") @db.VarChar(1000)
+  handledById       String?       @map("handled_by_id") @db.Uuid
+  ipHash            String?       @map("ip_hash") @db.Char(64)
+  userAgent         String?       @map("user_agent") @db.VarChar(512)
+  notifiedAt        DateTime?     @map("notified_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  service   Service?   @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  outlet    Outlet?    @relation(fields: [outletId], references: [id], onDelete: SetNull)
+  handledBy AdminUser? @relation(fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([serviceId])
+  @@index([outletId])
+  @@index([handledById])
+  @@map("inquiries")
+}

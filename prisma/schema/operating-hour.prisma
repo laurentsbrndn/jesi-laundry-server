@@ -1,0 +1,18 @@
+/// dayOfWeek: ISO 8601, 1 = Monday ... 7 = Sunday.
+/// opensAtMinute / closesAtMinute: minutes since 00:00 in the business timezone (08:00 = 480).
+/// If isClosed = false, both minutes are required and closesAtMinute > opensAtMinute (validated in service).
+model OperatingHour {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  outletId       String   @map("outlet_id") @db.Uuid
+  dayOfWeek      Int      @map("day_of_week") @db.SmallInt
+  isClosed       Boolean  @default(false) @map("is_closed")
+  opensAtMinute  Int?     @map("opens_at_minute") @db.SmallInt
+  closesAtMinute Int?     @map("closes_at_minute") @db.SmallInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, dayOfWeek])
+  @@map("operating_hours")
+}

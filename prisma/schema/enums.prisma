@@ -1,0 +1,51 @@
+enum AdminRole {
+  OWNER
+  EDITOR
+}
+
+enum PriceUnit {
+  KG
+  ITEM
+  PAIR
+  SQUARE_METER
+  SET
+}
+
+enum TestimonialStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum InquiryType {
+  GENERAL
+  PICKUP_REQUEST
+  PRICE_QUESTION
+  COMPLAINT
+}
+
+enum InquiryStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+  SPAM
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MediaProvider {
+  CLOUDINARY
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+}

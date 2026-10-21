@@ -1,4 +1,4 @@
-export type DbStatus = 'up' | 'down' | 'skipped'
+export type DbStatus = 'up' | 'down'
 
 export interface HealthDto {
   status: 'ok' | 'degraded'

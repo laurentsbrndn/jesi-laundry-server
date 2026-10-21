@@ -45,7 +45,7 @@ Rule: the major is pinned with `^` unless noted. Each package is installed in th
 | @upstash/redis       | 1.39.0 | `^1.39.0` | 3     | **Peer dependency** of ratelimit since 2.0.5, so install it explicitly.      |
 | resend               | 6.34.1 | `^6.34.1` | 4     |                                                                              |
 | @vercel/functions    | 3.10.2 | `^3.10.2` | 4     | `waitUntil` works in Node functions; outside Vercel the promise simply runs. |
-| @node-rs/argon2      | 2.2.2  | `^2.2.2`  | 5     | Prebuilt linux-x64-gnu binary.                                               |
+| @node-rs/argon2      | 2.2.2  | `^2.2.2`  | 2     | Prebuilt linux-x64-gnu binary.                                               |
 | cloudinary           | 2.11.0 | `^2.11.0` | 6     |                                                                              |
 
 ### Dev
@@ -171,3 +171,23 @@ Notes:
 - `vercel dev` forwards `x-real-ip`, `x-forwarded-for`, and `x-vercel-forwarded-for`; input for `getClientIp()` in Phase 3.
 - `vercel link` appended `.vercel` and `.env*` to `.gitignore`; `.env*` re-ignored `.env.example`, so both lines were removed (`.vercel/`, `.env`, `.env.*` already cover them). `vercel link` also wrote `.env.local` (`VERCEL_OIDC_TOKEN` only, gitignored).
 - Local Node is v26.8.2; `engines`/`.nvmrc`/Vercel use 24.x. Tests and `vercel dev` work on 26, but install nvm or fnm and run `nvm use` to match production.
+
+## 9. Phase 2 — database (implemented 2026-10-21)
+
+Built: `prisma.config.ts`, 19 files in `prisma/schema/` (17 models, enums, generator), the `20261021101858_init` migration (17 tables, 8 enums, 20 foreign keys: 4 Cascade, 2 Restrict, 14 SetNull), `src/core/db/prisma.ts`, an idempotent seed (`prisma/seed.ts`, `seed-database.ts`, `seed-data.ts`), a real `SELECT 1` health check, Prisma error mapping, `docs/DATABASE.md`, and the test database tooling.
+
+Deviations and findings:
+
+1. **`@node-rs/argon2` moved from Phase 5 to Phase 2**: the seed hashes the OWNER password. `core/security/password.ts` has only `hashPassword`; `verifyPassword` arrives with login in Phase 5.
+2. **D6 confirmed**: with `env()`, `prisma generate` fails when `DATABASE_URL_UNPOOLED` is unset (`PrismaConfigEnvError`). `prisma.config.ts` reads `process.env` instead and omits the datasource when the variable is missing, so `postinstall` works on Vercel and CI while `migrate` fails with a clear message. This is the only `process.env` read outside `env.ts` (ESLint override and CLAUDE.md note in place).
+3. **Generator**: `prisma-client` with `moduleFormat = "esm"`; imports use `generated/prisma/client.js`. tsx, Vitest, and `vercel dev` all load it without `importFileExtension`.
+4. **`connect_timeout` (PLAN §3.5)**: the Neon driver does not take it from the URL, so `connectionTimeoutMillis: 15_000` is passed to `PrismaNeon`. `.env.example` keeps `connect_timeout=15` in the URL as documentation for other tools.
+5. **Shadow database**: `migrate dev` worked on Neon without a `shadowDatabaseUrl`.
+6. **New env keys**: `DATABASE_URL` (required), `TEST_DATABASE_URL`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (optional; both or neither, password 12+ characters). Empty values count as unset.
+7. **Health**: `db: "up"` or `"down"`; a failing database returns HTTP 200 with `status: "degraded"` and logs a warning. The `skipped` state from Phase 1 is gone.
+8. **Prisma error mapping** is by shape (`PrismaClientKnownRequestError` + `code`), so `core` does not import the generated client. P2002 and P2003 give `CONFLICT`, P2025 gives `NOT_FOUND`.
+9. **Seed rules**: a row is created only when missing and never updated, so owner edits survive. Prices are created together with their service. The primary outlet is found by `isPrimary`, not by slug, so renaming it does not create a second one.
+10. **Enforced mechanically**: ESLint blocks imports of the generated client outside `*.repository.ts` and `src/core/db`; `prisma/schema.test.ts` checks one model per file, snake_case `@@map`, explicit `onDelete`, an index on every foreign key, and UUIDv7 ids.
+11. **Integration tests** (`tests/integration`) run on the Neon `test` branch only. `tests/setup/global-setup.ts` applies migrations there and refuses to run if `TEST_DATABASE_URL` is the same database as `DATABASE_URL` or `DATABASE_URL_UNPOOLED`; `resetDatabase()` refuses to run unless the connected URL is `TEST_DATABASE_URL`. When it is empty the suite is skipped.
+
+Pending from the owner: `TEST_DATABASE_URL` and `SEED_ADMIN_*` in `.env`; `DATABASE_URL` in the Vercel Preview/Development environments.

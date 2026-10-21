@@ -1,0 +1,24 @@
+/// content is Markdown. publishedAt is set when status first becomes PUBLISHED.
+model Article {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  title          String        @db.VarChar(150)
+  slug           String        @unique @db.VarChar(170)
+  excerpt        String?       @db.VarChar(300)
+  content        String        @db.Text
+  coverId        String?       @map("cover_id") @db.Uuid
+  status         ArticleStatus @default(DRAFT)
+  publishedAt    DateTime?     @map("published_at") @db.Timestamptz(6)
+  authorId       String?       @map("author_id") @db.Uuid
+  seoTitle       String?       @map("seo_title") @db.VarChar(70)
+  seoDescription String?       @map("seo_description") @db.VarChar(160)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  cover  MediaAsset? @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  author AdminUser?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@index([coverId])
+  @@index([authorId])
+  @@map("articles")
+}

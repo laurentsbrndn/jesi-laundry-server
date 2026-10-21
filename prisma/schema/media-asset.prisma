@@ -1,0 +1,30 @@
+/// Metadata of an image stored on Cloudinary. width/height/bytes/format come from the Cloudinary API, never from the client.
+model MediaAsset {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  provider     MediaProvider @default(CLOUDINARY)
+  publicId     String        @unique @map("public_id") @db.VarChar(255)
+  url          String        @db.VarChar(500)
+  width        Int
+  height       Int
+  format       String        @db.VarChar(10)
+  bytes        Int
+  altText      String?       @map("alt_text") @db.VarChar(200)
+  uploadedById String?       @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploadedBy AdminUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  businessLogos    BusinessProfile[] @relation("BusinessLogo")
+  businessOgImages BusinessProfile[] @relation("BusinessOgImage")
+  outlets          Outlet[]
+  services         Service[]
+  testimonials     Testimonial[]
+  galleryItems     GalleryItem[]
+  promotions       Promotion[]
+  articles         Article[]
+
+  @@index([uploadedById])
+  @@index([createdAt])
+  @@map("media_assets")
+}

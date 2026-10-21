@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from 'express'
 import { AppError, PayloadTooLargeError, ValidationError } from '../errors/app-error.js'
+import { mapPrismaError } from '../errors/prisma-errors.js'
 import { NO_STORE } from '../http/cache.js'
 
 interface BodyParserError {
@@ -17,6 +18,8 @@ function isBodyParserError(error: unknown): error is BodyParserError {
 
 function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error
+  const prismaError = mapPrismaError(error)
+  if (prismaError !== undefined) return prismaError
   if (isBodyParserError(error) && error.status < 500) {
     return error.type === 'entity.too.large'
       ? new PayloadTooLargeError()

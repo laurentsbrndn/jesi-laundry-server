@@ -50,6 +50,25 @@ export default defineConfig(
     },
   },
   {
+    // Prisma only in repositories (CLAUDE.md); the seed and tests are tooling.
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.repository.ts', 'src/**/*.test.ts', 'src/core/db/**', 'src/generated/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/generated/prisma/**'],
+              allowTypeImports: true,
+              message: 'Only repositories (and src/core/db) may import the Prisma client.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The only readers of process.env (CLAUDE.md, docs/PLAN.md D6).
     files: ['src/config/env.ts', 'prisma.config.ts'],
     rules: { 'no-restricted-properties': 'off' },

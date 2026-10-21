@@ -21,8 +21,14 @@ export class ValidationError extends AppError {
 }
 
 export class NotFoundError extends AppError {
-  constructor(message = 'Resource not found') {
-    super('NOT_FOUND', message)
+  constructor(message = 'Resource not found', options?: ErrorOptions) {
+    super('NOT_FOUND', message, undefined, options)
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message = 'Conflict', details?: unknown, options?: ErrorOptions) {
+    super('CONFLICT', message, details, options)
   }
 }
 

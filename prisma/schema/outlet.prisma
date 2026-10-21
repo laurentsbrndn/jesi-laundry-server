@@ -1,0 +1,33 @@
+/// A physical location. Exactly one active outlet should have isPrimary = true (enforced in service).
+model Outlet {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String   @db.VarChar(100)
+  slug           String   @unique @db.VarChar(120)
+  addressLine    String   @map("address_line") @db.VarChar(255)
+  village        String?  @db.VarChar(100)
+  district       String   @db.VarChar(100)
+  city           String   @db.VarChar(100)
+  province       String   @db.VarChar(100)
+  postalCode     String?  @map("postal_code") @db.VarChar(10)
+  latitude       Float
+  longitude      Float
+  googlePlaceId  String?  @map("google_place_id") @db.VarChar(255)
+  googleMapsUrl  String?  @map("google_maps_url") @db.VarChar(500)
+  phone          String?  @db.VarChar(20)
+  whatsappNumber String?  @map("whatsapp_number") @db.VarChar(20)
+  photoId        String?  @map("photo_id") @db.Uuid
+  isPrimary      Boolean  @default(false) @map("is_primary")
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  photo          MediaAsset?     @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  operatingHours OperatingHour[]
+  serviceAreas   ServiceArea[]
+  inquiries      Inquiry[]
+
+  @@index([isActive, sortOrder])
+  @@index([photoId])
+  @@map("outlets")
+}

@@ -1,0 +1,12 @@
+model Faq {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  question    String   @db.VarChar(300)
+  answer      String   @db.Text
+  isPublished Boolean  @default(true) @map("is_published")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isPublished, sortOrder])
+  @@map("faqs")
+}

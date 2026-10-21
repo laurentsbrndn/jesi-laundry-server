@@ -9,3 +9,4 @@ package-lock.json
 .claude/
 CLAUDE.md
 docs/PROMPT_JESI_LAUNDRY_BACKEND.md
+prisma/migrations/

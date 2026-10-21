@@ -17,6 +17,12 @@ function buildApp() {
   app.get('/missing', () => {
     throw new NotFoundError()
   })
+  app.get('/prisma-unique', () => {
+    throw Object.assign(new Error('Unique constraint failed'), {
+      name: 'PrismaClientKnownRequestError',
+      code: 'P2002',
+    })
+  })
   app.get('/boom', () => {
     throw new Error('connection string leaked')
   })
@@ -60,6 +66,14 @@ describe('errorHandler', () => {
         requestId: res.headers['x-request-id'],
       },
     })
+  })
+
+  it('maps Prisma unique violations to CONFLICT without leaking the original message', async () => {
+    const res = await request(app).get('/prisma-unique')
+
+    expect(res.status).toBe(409)
+    expect((res.body as { error: { code: string } }).error.code).toBe('CONFLICT')
+    expect(res.text).not.toContain('Unique constraint failed')
   })
 
   it('hides unknown errors behind INTERNAL_ERROR without a stack or the original message', async () => {

@@ -1,0 +1,21 @@
+/// A price variant of a service, e.g. "Reguler 2 hari" vs "Express 6 jam". price is integer Rupiah.
+model ServicePrice {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  serviceId       String    @map("service_id") @db.Uuid
+  label           String    @db.VarChar(100)
+  unit            PriceUnit
+  price           Int
+  isStartingPrice Boolean   @default(false) @map("is_starting_price")
+  minQuantity     Float?    @map("min_quantity")
+  turnaroundHours Int?      @map("turnaround_hours") @db.SmallInt
+  note            String?   @db.VarChar(200)
+  isActive        Boolean   @default(true) @map("is_active")
+  sortOrder       Int       @default(0) @map("sort_order")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId, isActive, sortOrder])
+  @@map("service_prices")
+}
