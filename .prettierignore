@@ -1,0 +1,11 @@
+node_modules/
+src/generated/
+.vercel/
+.vitest/
+coverage/
+graphify-out/
+package-lock.json
+# Owner-maintained files: never reformat.
+.claude/
+CLAUDE.md
+docs/PROMPT_JESI_LAUNDRY_BACKEND.md

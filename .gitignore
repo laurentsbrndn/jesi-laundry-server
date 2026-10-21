@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Environment (only the example is committed)
+.env
+.env.*
+!.env.example
+
+# Generated
+src/generated/
+
+# Tooling output
+.vercel/
+.vitest/
+coverage/
+*.log
+graphify-out/cache/
+
+# OS / local settings
+.DS_Store
+.claude/settings.local.json

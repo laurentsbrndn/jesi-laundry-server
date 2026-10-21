@@ -1,0 +1,20 @@
+import type { Response } from 'express'
+
+interface PageInput {
+  page: number
+  pageSize: number
+  total: number
+}
+
+export function ok(res: Response, data: unknown, meta?: Record<string, unknown>): void {
+  res.status(200).json(meta === undefined ? { data } : { data, meta })
+}
+
+export function created(res: Response, data: unknown): void {
+  res.status(201).json({ data })
+}
+
+export function paginated(res: Response, items: readonly unknown[], page: PageInput): void {
+  const totalPages = page.total === 0 ? 0 : Math.ceil(page.total / page.pageSize)
+  ok(res, items, { ...page, totalPages })
+}

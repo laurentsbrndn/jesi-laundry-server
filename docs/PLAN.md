@@ -1,0 +1,173 @@
+# Jesi Laundry API — Phase 0 Plan
+
+Verified on 2026-10-21 against the npm registry and the official docs. Source of truth remains `PROMPT_JESI_LAUNDRY_BACKEND.md`; this file records the verified versions, approved deviations, risks, and owner decisions.
+
+## 0. Phase 0 outcome
+
+- **Stack pinned**: Node 24, Express 5.3, Prisma 7.10.1 (explicit pin, never `latest`), TypeScript ~6.0.3, Zod 4, Vitest 5. Full list in §2.
+- **Decisions D1–D10 are final** (§1). No open questions remain for Phase 1.
+- **Phase 1 prerequisites (owner)**: install `vercel@65` globally (D2); provide the new serverless `SKILL.md` (D9).
+- **Phase 2 prerequisite (owner)**: Neon project with `main` / `dev` / `test` branches and their connection strings.
+- **Deferred verifications**: Prisma `env()` vs `prisma generate` without DB vars (Phase 2, D6) · Neon `connect_timeout` with the driver adapter (Phase 2, §3.5) · client IP behind the proxy (Phases 3–5, §4) · rewrite caching and `x-vercel-cache` (Phase 5, D8) · argon2 binary on Vercel (Phase 5).
+
+## 1. Owner decisions (approved 2026-10-21)
+
+| #   | Decision                                                                                     | Effect                                                                                                                                                                                           |
+| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | **Node 24.x** (not 22)                                                                       | `engines.node: "24.x"`, `.nvmrc` = `24`, Vercel project Node 24. Node 22 enters EOL on 2027-04-30; Vercel offers 24.x (default) and 22.x. Spec §2, CLAUDE.md, and the skill updated.             |
+| D2  | Vercel CLI installed **globally** by the owner (`vercel@65`)                                 | Not a devDependency. `vercel dev` needs CLI ≥ 47.0.5.                                                                                                                                            |
+| D3  | `git init` in `server/` at the start of Phase 1 (backend-only repo)                          | `.gitignore`, `.github/workflows/`, and the Vercel Root Directory all live in `server/`. No commits without approval. **Done** (Phase 1).                                                        |
+| D4  | Frontend and API on `*.vercel.app`; frontend proxies `/api/*` to the API via Vercel rewrites | Same-origin cookie, `COOKIE_SAMESITE=lax`. Fallback without the proxy: `none` + `Secure`. See §4.                                                                                                |
+| D5  | Resend sender `onboarding@resend.dev` for now                                                | Resend's sandbox sender only delivers to the Resend account's own email, so `INQUIRY_NOTIFY_TO` must be that address. A verified domain comes later.                                             |
+| D6  | `prisma.config.ts` uses `env()` from `prisma/config` (available in 7.10.1)                   | If Phase 2 shows `env()` makes `prisma generate` / `postinstall` fail when `DATABASE_URL_UNPOOLED` is unset, read `process.env` **in `prisma.config.ts` only**. Exception recorded in CLAUDE.md. |
+| D7  | Session cookie read by a small parser in `src/core/http/` (Phase 5), no new dependency       | Unit tests: missing/empty header, multiple cookies, URL-encoded values, malformed input (no `=`, stray `;`, whitespace, invalid encoding → never throws).                                        |
+| D8  | Frontend sets `x-vercel-enable-rewrite-caching: 0` on `/api/*`                               | Only the API project's CDN caches. In Phase 5 re-check the Vercel docs and inspect `x-vercel-cache` on a preview deployment. Admin and auth responses always `no-store`.                         |
+| D9  | Replace `.claude/skills/express-modular-backend/SKILL.md` in Phase 1                         | Base: the owner's new serverless/Vercel version, with Node 22 changed to Node 24. **Done**: the owner placed the file directly; it is excluded from Prettier.                                    |
+| D10 | No `pino-pretty`                                                                             | JSON logs everywhere, including local dev.                                                                                                                                                       |
+
+## 2. Dependencies (verified versions)
+
+Rule: the major is pinned with `^` unless noted. Each package is installed in the phase that first needs it, and its version is re-checked at install time.
+
+### Runtime
+
+| Package              | Latest | Pin       | Phase | Notes                                                                        |
+| -------------------- | ------ | --------- | ----- | ---------------------------------------------------------------------------- |
+| express              | 5.3.0  | `^5.3.0`  | 1     | 5.3: an invalid body `limit` throws at init; qs/proxy-addr CVE fixes.        |
+| zod                  | 4.6.7  | `^4.6.7`  | 1     | Zod 4 API (see §3).                                                          |
+| helmet               | 8.3.0  | `^8.3.0`  | 1     |                                                                              |
+| cors                 | 2.8.6  | `^2.8.6`  | 1     |                                                                              |
+| pino                 | 10.4.0 | `^10.4.0` | 1     | v10 only drops Node 18.                                                      |
+| pino-http            | 11.0.0 | `^11.0.0` | 1     | v11 is the pino-10 line.                                                     |
+| @prisma/client       | 7.10.1 | `^7.10.1` | 2     | Requires TS ≥ 5.4.                                                           |
+| @prisma/adapter-neon | 7.10.1 | `^7.10.1` | 2     | Bundles `@neondatabase/serverless`; do not install it or `ws`.               |
+| @upstash/ratelimit   | 2.2.0  | `^2.2.0`  | 3     | 2.2: token-bucket rejects over-limit requests.                               |
+| @upstash/redis       | 1.39.0 | `^1.39.0` | 3     | **Peer dependency** of ratelimit since 2.0.5, so install it explicitly.      |
+| resend               | 6.34.1 | `^6.34.1` | 4     |                                                                              |
+| @vercel/functions    | 3.10.2 | `^3.10.2` | 4     | `waitUntil` works in Node functions; outside Vercel the promise simply runs. |
+| @node-rs/argon2      | 2.2.2  | `^2.2.2`  | 5     | Prebuilt linux-x64-gnu binary.                                               |
+| cloudinary           | 2.11.0 | `^2.11.0` | 6     |                                                                              |
+
+### Dev
+
+| Package                           | Latest                     | Pin        | Phase | Notes                                                                           |
+| --------------------------------- | -------------------------- | ---------- | ----- | ------------------------------------------------------------------------------- |
+| typescript                        | 7.0.2 (latest) / **6.0.3** | `~6.0.3`   | 1     | **Not 7**: typescript-eslint supports `>=4.8.4 <6.1.0`.                         |
+| tsx                               | 4.23.15                    | `^4.23.15` | 1     | `dev:node`, seed.                                                               |
+| @types/node                       | 24.19.2 (24 line)          | `^24.19.2` | 1     | Matches the Node 24 runtime, not `latest` (26.x).                               |
+| @types/express                    | 5.0.6                      | `^5.0.6`   | 1     |                                                                                 |
+| @types/cors                       | 2.8.19                     | `^2.8.19`  | 1     |                                                                                 |
+| vitest                            | 5.0.5                      | `^5.0.5`   | 1     | Needs Node ≥ 22.12 and Vite ≥ 6.4 (peer, auto-installed by npm).                |
+| supertest + @types/supertest      | 7.3.1 / 7.2.1              | `^7`       | 1     |                                                                                 |
+| eslint                            | 10.13.0                    | `^10.13.0` | 1     | Flat config only.                                                               |
+| @eslint/js                        | 10.0.1                     | `^10.0.1`  | 1     |                                                                                 |
+| typescript-eslint                 | 8.72.0                     | `^8.72.0`  | 1     |                                                                                 |
+| eslint-plugin-import-x            | 4.17.1                     | `^4.17.1`  | 1     | `import-x/no-cycle`, which the spec requires ("enforce no import cycles").      |
+| eslint-import-resolver-typescript | 4.4.5                      | `^4.4.5`   | 1     | Resolver for import-x with NodeNext `.js` specifiers.                           |
+| eslint-config-prettier            | 10.1.8                     | `^10.1.8`  | 1     |                                                                                 |
+| globals                           | 17.13.0                    | `^17.13.0` | 1     | Node globals for the flat config.                                               |
+| prettier                          | 3.9.10                     | `^3.9.10`  | 1     |                                                                                 |
+| prisma (CLI)                      | **7.10.1**                 | `^7.10.1`  | 2     | ⚠ npm `latest` tag = `8.0.0-rc.24`. Always install `prisma@^7.10.1` explicitly. |
+| dotenv                            | 18.0.8                     | `^18.0.8`  | 2     | Only in `prisma.config.ts` (Prisma 7 no longer loads `.env`).                   |
+
+Packages not in the spec but needed by it: `@upstash/redis` (peer), `eslint-plugin-import-x` + resolver (no-cycle rule), `eslint-config-prettier`, `globals`, `@types/*`. Packages **not** added: `vercel` (D2), `pino-pretty` (D10), `cookie-parser` (D7), `vite` (peer, auto).
+
+## 3. Spec deviations required by current docs
+
+1. **Node 24** (D1, approved).
+2. **Prisma generator** (§9.2): `provider = "prisma-client"` (`prisma-client-js` is deprecated), with `output` required. Import from `../../generated/prisma/client.js`, not `index.js`. Set `moduleFormat = "esm"`; `importFileExtension` is decided in Phase 2 after checking tsx, Vitest, and the Vercel build.
+3. **`prisma.config.ts` and the env var**: `env('DATABASE_URL_UNPOOLED')` throws when the variable is missing, even for `prisma generate`. Because `postinstall` runs `prisma generate`, a fresh clone or a CI job without that variable would fail on install. Rule (D6): use `env()` first; if Phase 2 confirms the failure, read `process.env.DATABASE_URL_UNPOOLED` in `prisma.config.ts` only (tooling outside `src/`, recorded in CLAUDE.md).
+4. **Prisma 7 CLI**: `migrate dev` no longer runs `generate` or the seed. Scripts become `db:migrate` = `prisma migrate dev && prisma generate` and `db:generate` = `prisma generate` (new). The seed command lives in `prisma.config.ts` → `migrations.seed`, and is run explicitly with `npm run db:seed`.
+5. **Neon timeout**: `connect_timeout=15` is a Postgres/Prisma URL parameter. With the driver adapter (Neon serverless driver), pool settings come from the driver and the parameter may be ignored. Phase 2 checks this. It is kept on the direct URL (CLI); for the app, the adapter or driver options are set if needed.
+6. **TypeScript 6** (not 7). The TS 6 defaults changed: `types` is now `[]`, so set `"types": ["node"]`; `rootDir` defaults to `.`, so set it explicitly; `strict` defaults to true. Keep `module`/`moduleResolution: NodeNext` (Prisma's docs suggest `bundler`, but Vercel does not bundle, so Node needs the `.js` extensions). Target `ES2024`.
+7. **Zod 4 idioms**: `z.email()`, `z.uuid()` (UUIDv7 passes the RFC 9562 check), and `z.object()` (strips unknown keys by default, as the spec requires). Use the `error` parameter instead of `message`. Error `details` are built from `error.issues`. For query params, `z.coerce.*` takes `unknown` input, so defaults go in explicitly. For Phase 8 OpenAPI, Zod 4 has native `z.toJSONSchema()`; the library is chosen in Phase 8.
+8. **Vitest 5**: config is no longer looked up in parent directories; `clearMocks` defaults to true; `vi.mock` must be at the top level; artifacts go to `.vitest/` (gitignored).
+9. **Vercel**: zero-config Express detects `src/index.ts`, so **no `build` script** is needed. `express.static` is ignored. `vercel.json` stays as in §10.3 (crons).
+10. **Cookies**: Express 5 does not parse `req.cookies`. Needed in Phase 5. → D7 (own parser in `core/http`).
+
+## 4. Deployment topology (D4)
+
+```
+browser ──► https://<fe>.vercel.app/api/v1/...   (frontend project, vercel.json rewrite)
+                 └──► https://<api>.vercel.app/api/v1/...   (this repo, Root Directory = server/)
+```
+
+Frontend `vercel.json` (frontend repo, documented in README in Phase 8):
+
+```json
+{ "rewrites": [{ "source": "/api/:path*", "destination": "https://<api>.vercel.app/api/:path*" }] }
+```
+
+- **Cookie**: a host-only cookie on the frontend host with `SameSite=Lax`, `Secure`, `Path=/api/v1/admin`, and `COOKIE_DOMAIN` empty. `*.vercel.app` is on the Public Suffix List, so cookies cannot be shared across subdomains; the proxy is what makes this work.
+- **CSRF**: on same-origin POST/PATCH/DELETE requests the browser still sends `Origin`, so `CORS_ORIGINS` must contain the frontend origin.
+- **Fallback without the proxy**: `COOKIE_SAMESITE=none`, which `env.ts` requires to come with `Secure`, plus CORS `credentials: true` on admin routes, as the spec already describes.
+- **Client IP**: Vercel forwards the visitor's `x-real-ip` / `x-forwarded-for` on external rewrites. Whether the API project's own edge keeps that value is **verified on a preview deployment** before rate limiting relies on it (Phases 3–5). One `getClientIp()` helper lives in `core`.
+- **Double CDN cache**: frontend projects created after 2026-04-06 cache upstream `Cache-Control` on rewrites by default, so public GETs can be cached in both projects (worst case about 2 × `s-maxage`). → D8: the frontend disables rewrite caching on `/api/*`; verified via `x-vercel-cache` in Phase 5.
+- **Preview deployments**: frontend preview origins change per deploy. The Preview environment's `CORS_ORIGINS` and the rewrite destination must follow them; this goes in the README runbook.
+
+## 5. Risks
+
+| Risk                                                                                                                                                         | Mitigation                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `npm i prisma` installs 8.0.0-rc (the `latest` tag)                                                                                                          | Pin `^7.10.1` explicitly; client, adapter, and CLI on the same version.              |
+| TypeScript 7 incompatible with typescript-eslint                                                                                                             | `~6.0.3`; re-check when typescript-eslint supports TS 7.                             |
+| Local Node 26.8.2 ≠ runtime 24                                                                                                                               | `.nvmrc` + `engines`; use nvm or fnm locally.                                        |
+| Neon cold start + adapter timeout semantics (§3.5)                                                                                                           | Verify in Phase 2; 2 s health-check timeout per the spec.                            |
+| Rate-limit key is wrong behind the proxy (all requests share one IP)                                                                                         | Verify headers on a preview deployment before Phase 4 goes live.                     |
+| Double caching makes admin edits slower to appear                                                                                                            | D8 (frontend disables rewrite caching; checked in Phase 5).                          |
+| Resend sandbox can only send to the account email                                                                                                            | D5; verified domain before go-live.                                                  |
+| Native argon2 binary on Vercel                                                                                                                               | `@node-rs` ships prebuilt binaries; test on the first preview deployment in Phase 5. |
+| `waitUntil` is a no-op outside Vercel                                                                                                                        | Behind the `Mailer` interface; tests mock it.                                        |
+| Project skill `express-modular-backend` contradicts the spec (app.ts/server.ts, graceful shutdown, Dockerfile, compression, in-process cache, `/ready`, JWT) | The spec wins; skill replaced in Phase 1 (D9).                                       |
+
+## 6. TODO(owner) tracker
+
+| Item                                                                      | Status                                                                                       | Blocks                                 |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Production domains                                                        | Decided: `*.vercel.app` + proxy (D4). Exact project URLs still needed.                       | Phase 5 (`CORS_ORIGINS` prod), Phase 8 |
+| Neon project with `main`/`dev`/`test` branches + connection strings       | Needed (setup, not in §14)                                                                   | **Phase 2**                            |
+| Business data (WA, phone, email, socials, address, coordinates, Place ID) | Open; seed uses placeholders                                                                 | Go-live only                           |
+| Real services and prices                                                  | Open; seed uses placeholders                                                                 | Go-live only                           |
+| Resend                                                                    | Sandbox sender (D5); notification email = Resend account email (env only, never in the repo) | Phase 4                                |
+| Upstash Redis                                                             | Open; the in-memory limiter is used locally and in tests                                     | Phase 3 (preview/prod)                 |
+| Turnstile keys                                                            | Open; Cloudflare test keys are used locally                                                  | Phase 4 (prod)                         |
+| Cloudinary account                                                        | Open                                                                                         | Phase 6                                |
+| Inquiry retention (SPAM 30 d, CLOSED 365 d)                               | Waiting for confirmation                                                                     | Phase 8                                |
+
+**Nothing blocks Phase 1.**
+
+## 7. Resolved questions (2026-10-21)
+
+| Question                                 | Answer        |
+| ---------------------------------------- | ------------- |
+| Q1 — `process.env` in `prisma.config.ts` | D6            |
+| Q2 — cookie parsing                      | D7 (option A) |
+| Q3 — double caching on the proxy         | D8            |
+| Q4 — realign the project skill           | D9            |
+| Q5 — `pino-pretty`                       | D10 (no)      |
+
+No open questions remain for Phase 1.
+
+## 8. Phase 1 — scaffold and core (implemented 2026-10-21)
+
+Built: tooling (`package.json`, `.nvmrc`, `tsconfig.json`, `eslint.config.js`, Prettier, `vitest.config.ts`, `.gitignore`, `.env.example`, `vercel.json`), `src/config/env.ts`, `src/core/*` (errors, response and cache helpers, request id, logger, validate, not-found, error handler, `create-app`), `src/index.ts`, `src/local.ts`, the `health` module, and 37 tests.
+
+Deviations from spec §12 phase 1:
+
+1. **`postinstall` and `db:*` scripts move to Phase 2**: Prisma is not installed yet, so `prisma generate` would fail on install.
+2. **`vercel.json` has no `crons` yet**: they are added in Phase 8 with the cleanup route, so no cron hits a 404.
+3. **`PORT` env key** (default 3000): used only by `src/local.ts`.
+4. **`dev:node`** = `tsx watch --env-file-if-exists=.env src/local.ts` (Node loads `.env`; verified that tsx passes the flag through).
+5. **Only the error classes in use exist** (`AppError`, `ValidationError`, `NotFoundError`, `PayloadTooLargeError`), per the "no unused exports" rule. The other codes are in `ERROR_STATUS`; their subclasses are added in the phase that first throws them.
+6. **`validate()` returns a middleware with a typed `.get(res)`**: Express 5's `req.query` is a read-only getter, so parsed input lives in `res.locals.validated`.
+7. **Owner files are excluded from Prettier** (`.claude/`, `CLAUDE.md`, the spec).
+8. **`dev` script renamed to `dev:vercel`** (owner-approved): Vercel CLI 65 refuses to start when `scripts.dev` matches `/\b(now|vercel)\b\W+\bdev\b/` (`DEV_RECURSIVE_INVOCATION`). Spec §12 and CLAUDE.md updated.
+
+Notes:
+
+- npm 11 blocks the install scripts of `esbuild` and `unrs-resolver`. Both work without them (checked), so they were not approved.
+- `graphify-out/cache/` is gitignored; `graph.json`, `graph.html`, and `GRAPH_REPORT.md` stay tracked.
+- **Done criterion met**: `npm run dev:vercel` (project `jesi-laundry-api`, preset Express, Node 24.x) detects `src/index.ts` without changes (Vercel's detector matches `from 'express'`, so the extra `import 'express'` was not needed). `GET /api/v1/health` → 200 `{"data":{"status":"ok","db":"skipped"}}` with `no-store` and a generated `X-Request-Id`; a valid incoming id is echoed; unknown routes → 404 envelope with `no-store`; the allowlisted origin gets `Access-Control-Allow-Origin` + `Vary: Origin`.
+- `vercel dev` forwards `x-real-ip`, `x-forwarded-for`, and `x-vercel-forwarded-for`; input for `getClientIp()` in Phase 3.
+- `vercel link` appended `.vercel` and `.env*` to `.gitignore`; `.env*` re-ignored `.env.example`, so both lines were removed (`.vercel/`, `.env`, `.env.*` already cover them). `vercel link` also wrote `.env.local` (`VERCEL_OIDC_TOKEN` only, gitignored).
+- Local Node is v26.8.2; `engines`/`.nvmrc`/Vercel use 24.x. Tests and `vercel dev` work on 26, but install nvm or fnm and run `nvm use` to match production.
