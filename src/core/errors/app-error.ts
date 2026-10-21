@@ -43,3 +43,9 @@ export class RateLimitedError extends AppError {
     super('RATE_LIMITED', message)
   }
 }
+
+export class BotCheckFailedError extends AppError {
+  constructor(message = 'Bot check failed, please try again') {
+    super('BOT_CHECK_FAILED', message)
+  }
+}

@@ -5,6 +5,7 @@ const BASE = {
   CORS_ORIGINS: 'http://localhost:5173',
   DATABASE_URL: 'postgresql://user:pass@ep-x-pooler.region.aws.neon.tech/neondb?sslmode=require',
   IP_HASH_SALT: 'a'.repeat(32),
+  TURNSTILE_ENABLED: 'false',
 }
 
 describe('parseEnv', () => {
@@ -18,6 +19,7 @@ describe('parseEnv', () => {
       PORT: 3000,
       DATABASE_URL: BASE.DATABASE_URL,
       IP_HASH_SALT: BASE.IP_HASH_SALT,
+      TURNSTILE_ENABLED: false,
     })
   })
 
@@ -149,7 +151,117 @@ describe('parseEnv', () => {
       expect(() => parseEnv({ ...BASE, NODE_ENV: 'production' })).toThrowError(
         /required in production/,
       )
-      expect(parseEnv({ ...BASE, ...UPSTASH, NODE_ENV: 'production' }).NODE_ENV).toBe('production')
+      const productionExtras = {
+        TURNSTILE_ENABLED: 'true',
+        TURNSTILE_SECRET_KEY: 'secret',
+        RESEND_API_KEY: 're_test',
+        MAIL_FROM: 'noreply@example.id',
+        INQUIRY_NOTIFY_TO: 'owner@example.id',
+      }
+
+      expect(
+        parseEnv({ ...BASE, ...UPSTASH, ...productionExtras, NODE_ENV: 'production' }).NODE_ENV,
+      ).toBe('production')
     })
+  })
+
+  describe('Turnstile and mail', () => {
+    const MAIL = {
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'Jesi Laundry <noreply@example.id>',
+      INQUIRY_NOTIFY_TO: 'owner@example.id',
+    }
+    const PRODUCTION = {
+      NODE_ENV: 'production',
+      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'token',
+      TURNSTILE_ENABLED: 'true',
+      TURNSTILE_SECRET_KEY: 'secret',
+      ...MAIL,
+    }
+
+    it('enables Turnstile by default, which then needs a secret', () => {
+      expect(() => parseEnv({ ...BASE, TURNSTILE_ENABLED: undefined })).toThrowError(
+        /TURNSTILE_SECRET_KEY/,
+      )
+      expect(() => parseEnv({ ...BASE, TURNSTILE_ENABLED: '' })).toThrowError(
+        /TURNSTILE_SECRET_KEY/,
+      )
+      expect(
+        parseEnv({ ...BASE, TURNSTILE_ENABLED: undefined, TURNSTILE_SECRET_KEY: 'secret' })
+          .TURNSTILE_ENABLED,
+      ).toBe(true)
+    })
+
+    it('needs no secret when disabled outside production', () => {
+      expect(parseEnv({ ...BASE, TURNSTILE_ENABLED: 'false' }).TURNSTILE_ENABLED).toBe(false)
+    })
+
+    it('rejects an unreadable TURNSTILE_ENABLED', () => {
+      expect(() => parseEnv({ ...BASE, TURNSTILE_ENABLED: 'maybe' })).toThrowError(
+        /TURNSTILE_ENABLED/,
+      )
+    })
+
+    it('allows no mail configuration outside production', () => {
+      const parsed = parseEnv({ ...BASE, RESEND_API_KEY: '', MAIL_FROM: '', INQUIRY_NOTIFY_TO: '' })
+
+      expect(parsed.RESEND_API_KEY).toBeUndefined()
+      expect(parsed.INQUIRY_NOTIFY_TO).toBeUndefined()
+    })
+
+    it('requires the sender and recipient once a Resend key is set', () => {
+      expect(() => parseEnv({ ...BASE, RESEND_API_KEY: 're_test' })).toThrowError(
+        /MAIL_FROM[\s\S]*INQUIRY_NOTIFY_TO/,
+      )
+    })
+
+    it('parses MAIL_FROM and the recipient list', () => {
+      const parsed = parseEnv({
+        ...BASE,
+        ...MAIL,
+        INQUIRY_NOTIFY_TO: ' Owner@Example.ID , staff@example.id ',
+      })
+
+      expect(parsed.MAIL_FROM).toBe('Jesi Laundry <noreply@example.id>')
+      expect(parsed.INQUIRY_NOTIFY_TO).toEqual(['owner@example.id', 'staff@example.id'])
+    })
+
+    it.each(['no-at-sign', 'Name <broken', 'a@b.id\nBcc: x@y.id'])(
+      'rejects MAIL_FROM %j',
+      (from) => {
+        expect(() => parseEnv({ ...BASE, ...MAIL, MAIL_FROM: from })).toThrowError(/MAIL_FROM/)
+      },
+    )
+
+    it('rejects more than five recipients or invalid emails', () => {
+      const six = Array.from({ length: 6 }, (_v, i) => `u${i}@example.id`).join(',')
+
+      expect(() => parseEnv({ ...BASE, ...MAIL, INQUIRY_NOTIFY_TO: six })).toThrowError(
+        /INQUIRY_NOTIFY_TO/,
+      )
+      expect(() => parseEnv({ ...BASE, ...MAIL, INQUIRY_NOTIFY_TO: 'nope' })).toThrowError(
+        /INQUIRY_NOTIFY_TO/,
+      )
+    })
+
+    it('accepts a complete production configuration', () => {
+      expect(parseEnv({ ...BASE, ...PRODUCTION }).NODE_ENV).toBe('production')
+    })
+
+    it('refuses to disable Turnstile in production', () => {
+      expect(() => parseEnv({ ...BASE, ...PRODUCTION, TURNSTILE_ENABLED: 'false' })).toThrowError(
+        /TURNSTILE_ENABLED: Must be true in production/,
+      )
+    })
+
+    it.each(['RESEND_API_KEY', 'MAIL_FROM', 'INQUIRY_NOTIFY_TO', 'TURNSTILE_SECRET_KEY'])(
+      'requires %s in production',
+      (key) => {
+        expect(() => parseEnv({ ...BASE, ...PRODUCTION, [key]: undefined })).toThrowError(
+          new RegExp(key),
+        )
+      },
+    )
   })
 })

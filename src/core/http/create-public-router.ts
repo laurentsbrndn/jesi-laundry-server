@@ -19,7 +19,7 @@ export const PUBLIC_RATE_LIMIT = { limit: 300, windowSeconds: 60 } as const
  * Public read API: rate limited per hashed IP (300 per minute) and CDN-cacheable.
  * Mounted after /health, which stays unlimited and no-store.
  */
-export function createPublicRouter(limiter: RateLimiter): Router {
+export function createPublicRouter(limiter: RateLimiter, inquiriesRouter: Router): Router {
   const router = Router()
   router.use(rateLimit({ limiter, key: (req) => `public:${hashIp(getClientIp(req))}`, logger }))
   router.use(publicCache)
@@ -31,6 +31,7 @@ export function createPublicRouter(limiter: RateLimiter): Router {
     galleryPublicRouter,
     faqsPublicRouter,
     promotionsPublicRouter,
+    inquiriesRouter,
   )
   return router
 }

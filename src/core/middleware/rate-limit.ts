@@ -8,28 +8,33 @@ interface RateLimitOptions {
   /** Derives the counter key, e.g. from the hashed client IP. */
   key: (req: Request) => string
   logger: Logger
+  /** When the store is down: true lets the request through (default); false rejects with 429. */
+  failOpen?: boolean
   now?: () => number
 }
 
 /**
- * Rejects with 429 + Retry-After once the limit is exceeded. Fails open when the store is down, so a
- * Redis outage never takes the public site offline (the policy for write endpoints is set per phase).
+ * Rejects with 429 + Retry-After once the limit is exceeded. By default it fails open when the store
+ * is down, so a Redis outage never takes the public site offline; sensitive endpoints can opt out.
  */
 export function rateLimit({
   limiter,
   key,
   logger,
+  failOpen = true,
   now = Date.now,
 }: RateLimitOptions): RequestHandler {
   return async (req, res, next) => {
-    let allowed = true
-    let resetAt = 0
+    let allowed: boolean
+    let resetAt: number
     try {
       const result = await limiter.limit(key(req))
       allowed = result.allowed
       resetAt = result.resetAt
     } catch (error) {
-      logger.warn({ err: error }, 'Rate limiter unavailable, allowing the request')
+      logger.warn({ err: error }, 'Rate limiter unavailable')
+      allowed = failOpen
+      resetAt = now() + 60_000
     }
 
     if (!allowed) {

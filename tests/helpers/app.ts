@@ -1,9 +1,10 @@
-import type { Express } from 'express'
+import type { Express, Router } from 'express'
 import { createApp } from '../../src/core/http/create-app.js'
 
 /** The real app against the Neon test branch, with the public rate limit out of the way. */
-export function createTestApp(): Express {
+export function createTestApp(options: { inquiriesRouter?: Router } = {}): Express {
   return createApp({
+    ...(options.inquiriesRouter !== undefined && { inquiriesRouter: options.inquiriesRouter }),
     publicLimiter: {
       limit: () => Promise.resolve({ allowed: true, remaining: 1000, resetAt: 0 }),
     },

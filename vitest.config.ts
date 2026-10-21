@@ -19,6 +19,11 @@ export default defineConfig({
       NODE_ENV: 'test',
       LOG_LEVEL: 'silent',
       CORS_ORIGINS: 'http://localhost:5173',
+      // No Cloudflare or Resend calls from tests.
+      TURNSTILE_ENABLED: 'false',
+      RESEND_API_KEY: '',
+      MAIL_FROM: '',
+      INQUIRY_NOTIFY_TO: '',
       IP_HASH_SALT: 'unit-test-salt-unit-test-salt-unit-test-salt',
       DATABASE_URL: testDatabaseUrl === '' ? dummyDatabaseUrl : testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,

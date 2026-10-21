@@ -42,6 +42,10 @@ export function createCatalogService(repository: CatalogRepository) {
       return toServiceDetailDto(row)
     },
 
+    findPublicServiceId(slug: string): Promise<string | null> {
+      return repository.findPublicServiceId(slug)
+    },
+
     async listFeatured(limit: number): Promise<ServiceDto[]> {
       const rows = await repository.findFeaturedServices(limit)
       return rows.map(toServiceDto)

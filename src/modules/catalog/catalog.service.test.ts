@@ -32,6 +32,7 @@ function build(overrides: Partial<CatalogRepository> = {}) {
     findServiceBySlug: vi
       .fn()
       .mockResolvedValue({ ...serviceRow, description: 'Detail' } satisfies ServiceDetailRow),
+    findPublicServiceId: vi.fn().mockResolvedValue('service-id'),
     findFeaturedServices: vi.fn().mockResolvedValue([serviceRow]),
     findPriceRange: vi.fn().mockResolvedValue({ min: 5000, max: 45000 }),
     ...overrides,

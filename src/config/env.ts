@@ -12,6 +12,25 @@ const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ })
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
 
+const mailFrom = z
+  .string()
+  .max(254)
+  .regex(
+    /^(?:[^<>@\r\n]+<[^<>@\s]+@[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+)$/,
+    'Must be "Name <email@domain>" or an email address',
+  )
+
+/** "a@x.id, b@y.id" -> ["a@x.id", "b@y.id"], 1 to 5 valid emails. */
+const emailList = z
+  .string()
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter((item) => item.length > 0),
+  )
+  .pipe(z.array(z.email()).min(1).max(5))
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -34,8 +53,41 @@ const envSchema = z
     SITE_URL: optional(origin),
     UPSTASH_REDIS_REST_URL: optional(z.url({ protocol: /^https?$/ })),
     UPSTASH_REDIS_REST_TOKEN: optional(z.string().min(1)),
+    TURNSTILE_ENABLED: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.stringbool().default(true),
+    ),
+    TURNSTILE_SECRET_KEY: optional(z.string().min(1)),
+    RESEND_API_KEY: optional(z.string().min(1)),
+    MAIL_FROM: optional(mailFrom),
+    INQUIRY_NOTIFY_TO: optional(emailList),
   })
   .superRefine((value, ctx) => {
+    const require = (key: string, message: string) => {
+      ctx.addIssue({ code: 'custom', path: [key], message })
+    }
+    const production = value.NODE_ENV === 'production'
+
+    // Turnstile: the secret is needed while enabled; it can never be off in production (spec §7).
+    if (value.TURNSTILE_ENABLED && value.TURNSTILE_SECRET_KEY === undefined) {
+      require('TURNSTILE_SECRET_KEY', 'Required while TURNSTILE_ENABLED is true')
+    }
+    if (production && !value.TURNSTILE_ENABLED) {
+      require('TURNSTILE_ENABLED', 'Must be true in production')
+    }
+
+    // Mail: a Resend key needs a sender and a recipient; production always needs all three.
+    const mailConfigured = value.RESEND_API_KEY !== undefined
+    if ((mailConfigured || production) && value.MAIL_FROM === undefined) {
+      require('MAIL_FROM', 'Required when RESEND_API_KEY is set and in production')
+    }
+    if ((mailConfigured || production) && value.INQUIRY_NOTIFY_TO === undefined) {
+      require('INQUIRY_NOTIFY_TO', 'Required when RESEND_API_KEY is set and in production')
+    }
+    if (production && !mailConfigured) {
+      require('RESEND_API_KEY', 'Required in production')
+    }
+
     // The Upstash pair is all-or-nothing, and mandatory in production (spec §8).
     const hasUrl = value.UPSTASH_REDIS_REST_URL !== undefined
     const hasToken = value.UPSTASH_REDIS_REST_TOKEN !== undefined

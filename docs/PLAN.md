@@ -211,3 +211,25 @@ Deviations and findings:
 11. **Manual checks**: against the seeded dev data, `/site` returned the bundle with the primary outlet, 4 featured services, and 5 FAQs under `tsx` and `vercel dev`; a burst of 310 requests from one IP gave 300 allowed and 10 `429` responses (`Retry-After: 60`), while `/health` and another IP were unaffected.
 
 Pending from the owner: `IP_HASH_SALT` in `.env` and in the Vercel env; `SITE_URL` and the Upstash keys before the first production deploy.
+
+## 11. Phase 4 — inquiries (implemented 2026-10-21)
+
+Built: `POST /api/v1/inquiries` (module `inquiries`), `core/bot/turnstile.ts`, `core/mail/` (Resend), `core/http/background.ts` (`waitUntil`), `core/utils/phone.ts`, a `BotCheckFailedError`, a `failOpen` option on the rate-limit middleware, and `findPublicServiceId` / `findPublicOutletId` lookups in `catalog` and `outlets`. No migration: the `Inquiry` table came with Phase 2.
+
+Request flow: public limiter (300 per minute) → inquiry limiter (5 per hour per hashed IP, every attempt counts) → Zod validation → honeypot → Turnstile → slug lookups → insert → `201 { data: { id } }` → `waitUntil` sends the email and then sets `notifiedAt`.
+
+Decisions and findings:
+
+1. **Honeypot (`website` filled)**: the request answers `201` with a real id and the row is stored with status `SPAM`; Turnstile, lookups, and email are skipped. The Phase 8 cron removes `SPAM` rows after 30 days.
+2. **Turnstile** fails closed: a missing token, a rejected token, a non-200 reply, a network error, a timeout (5 s), or malformed JSON all give `400 BOT_CHECK_FAILED` and store nothing. Checked live against Cloudflare with the dummy secrets: `1x...AA` passes, `2x...AA` and the "already spent" `3x...AA` fail. The `hostname` in the siteverify reply is not checked: a token is bound to the widget's sitekey/secret pair, so a token from another site cannot pass.
+3. **Rate-limit policy**: the inquiry limiter fails open if Upstash is down (Turnstile and the honeypot remain), via the new `failOpen` option (default `true`). Login in Phase 5 should pass `failOpen: false`.
+4. **Phone numbers** are stored as E.164. Accepted: `08...`, `628...`, `+628...`, `+62 08...` (stray trunk zero), landlines; rejected: foreign numbers, letters, fewer than 8 or more than 13 digits after `+62`.
+5. **Body rules**: names are single-line (control characters and repeated whitespace collapsed), messages keep line breaks, `pickupAddress` is required for `PICKUP_REQUEST`, `preferredPickupAt` must lie between now and 60 days ahead. Server-controlled columns (`status`, `adminNote`, `handledById`, `ipHash`, `notifiedAt`, `id`) are not in the schema, so clients cannot set them (tested). Because Zod skips object-level checks when a field already failed, the missing-pickup-address error appears only once the other fields are valid.
+6. **Env**: `TURNSTILE_ENABLED` (default `true`; needs `TURNSTILE_SECRET_KEY`), `RESEND_API_KEY`, `MAIL_FROM` (`Name <a@b.c>` or an address, no line breaks), `INQUIRY_NOTIFY_TO` (1 to 5 emails). Production requires Turnstile on and all three mail keys; outside production without a Resend key the notification is skipped with a log line (no false "sent").
+7. **Email** is plain text (nothing to inject into), the subject is forced onto one line and capped at 150 characters, `replyTo` is the sender's email when given, and the idempotency key is `inquiry/<id>`. The raw IP never appears in the database, the response, or the email.
+8. **No retry** for a failed notification: the row keeps `notifiedAt = NULL`, which the Phase 6 admin list can show as "not notified".
+9. **Sandbox sender**: `onboarding@resend.dev` only delivers to the Resend account's own address (`docs/PLAN.md` D5). A verified domain is needed before go-live.
+10. **Tests**: 428 in total. New unit tests cover phone normalization, the schema, the Turnstile verifier (mocked `fetch`), the Resend mailer, the notification text, the service (spam paths, email failure, slug lookups), the `failOpen` option, and the env rules. Integration tests (`tests/integration/inquiries.test.ts`, Neon `test` branch, injected fakes, real database and real in-memory limiter) cover storage, the response shape, honeypot, Turnstile failure, validation, mass assignment, the 5-per-hour limit (including that rejected attempts count and other IPs are unaffected), email failure, unconfigured mail, and the CORS preflight.
+11. **Manual checks** (dev database, Turnstile and Resend off in the shell only): a valid POST, a honeypot POST, an invalid body, malformed JSON, and a 6-request burst (five `201`, then `429` with `Retry-After: 3600`). The seven rows created were verified (`+62` phones, 64-hex `ipHash`, no `notifiedAt` because mail was off) and then deleted by their own user agent; the dev table is empty again. One real email was sent through Resend to `INQUIRY_NOTIFY_TO` and accepted by the API; whether it reached the inbox is for the owner to confirm.
+
+Pending from the owner: confirm the test email arrived; a verified Resend domain; production Turnstile site key and secret (the frontend widget needs the site key).

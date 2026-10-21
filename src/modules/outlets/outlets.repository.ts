@@ -54,6 +54,15 @@ export function createOutletsRepository(client: OutletClient) {
       })
     },
 
+    /** Id of an active outlet, for modules that reference outlets by slug. */
+    async findActiveId(slug: string): Promise<string | null> {
+      const row = await client.outlet.findFirst({
+        where: { slug, isActive: true },
+        select: { id: true },
+      })
+      return row === null ? null : row.id
+    },
+
     findPrimary() {
       return client.outlet.findFirst({
         where: { isActive: true, isPrimary: true },

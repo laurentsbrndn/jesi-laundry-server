@@ -32,6 +32,10 @@ export function createOutletsService({ repository, businessProfile }: OutletsSer
       return toOutletDetailDto(row, defaults)
     },
 
+    findPublicOutletId(slug: string): Promise<string | null> {
+      return repository.findActiveId(slug)
+    },
+
     /** The primary active outlet, or null when none is configured. */
     async getPrimary(): Promise<OutletDto | null> {
       const [row, defaults] = await Promise.all([

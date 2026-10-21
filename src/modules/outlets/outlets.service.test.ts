@@ -35,6 +35,7 @@ function build(overrides: Partial<OutletsRepository> = {}) {
   const repository: OutletsRepository = {
     findActive: vi.fn().mockResolvedValue([row]),
     findActiveBySlug,
+    findActiveId: vi.fn().mockResolvedValue('outlet-id'),
     findPrimary: vi.fn().mockResolvedValue(row),
     ...overrides,
   }

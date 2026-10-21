@@ -96,6 +96,15 @@ export function createCatalogRepository(client: CatalogClient) {
       })
     },
 
+    /** Id of a public service, for modules that reference services by slug. */
+    async findPublicServiceId(slug: string): Promise<string | null> {
+      const row = await client.service.findFirst({
+        where: { slug, ...publicServiceWhere({}) },
+        select: { id: true },
+      })
+      return row === null ? null : row.id
+    },
+
     findFeaturedServices(limit: number) {
       return client.service.findMany({
         where: publicServiceWhere({ featured: true }),

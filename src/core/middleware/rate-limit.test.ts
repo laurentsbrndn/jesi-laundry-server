@@ -9,10 +9,18 @@ import { requestId } from './request-id.js'
 
 const logger = pino({ level: 'silent' })
 
-function buildApp(limiter: RateLimiter, now = () => 1_000_000) {
+function buildApp(limiter: RateLimiter, now = () => 1_000_000, failOpen?: boolean) {
   const app = express()
   app.use(requestId)
-  app.use(rateLimit({ limiter, key: (req) => req.ip ?? 'unknown', logger, now }))
+  app.use(
+    rateLimit({
+      limiter,
+      key: (req) => req.ip ?? 'unknown',
+      logger,
+      now,
+      ...(failOpen !== undefined && { failOpen }),
+    }),
+  )
   app.get('/ping', (_req, res) => {
     res.json({ data: 'pong' })
   })
@@ -73,5 +81,14 @@ describe('rateLimit middleware', () => {
     const res = await request(buildApp(limiter)).get('/ping')
 
     expect(res.status).toBe(200)
+  })
+
+  it('rejects with 429 when the store is down and failOpen is false', async () => {
+    const limiter: RateLimiter = { limit: () => Promise.reject(new Error('redis down')) }
+
+    const res = await request(buildApp(limiter, () => 1_000_000, false)).get('/ping')
+
+    expect(res.status).toBe(429)
+    expect(res.headers['retry-after']).toBe('60')
   })
 })
