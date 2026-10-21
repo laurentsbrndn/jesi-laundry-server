@@ -1,3 +1,4 @@
+import type { RateLimiter } from '../rate-limit/rate-limiter.js'
 import request from 'supertest'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from './create-app.js'
@@ -55,5 +56,53 @@ describe('createApp', () => {
     expect(allowed.headers['access-control-allow-credentials']).toBeUndefined()
     expect(allowed.headers.vary).toContain('Origin')
     expect(denied.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  describe('public API middleware order', () => {
+    function appWith(allowed: boolean) {
+      const limit = vi.fn().mockResolvedValue({ allowed, remaining: 0, resetAt: Date.now() + 5000 })
+      const limiter: RateLimiter = { limit }
+      return { limit, app: createApp({ publicLimiter: limiter }) }
+    }
+
+    it('does not rate limit /health', async () => {
+      const { app, limit } = appWith(false)
+
+      const res = await request(app).get('/api/v1/health')
+
+      expect(res.status).toBe(200)
+      expect(limit).not.toHaveBeenCalled()
+    })
+
+    it('rate limits public routes with a hashed, namespaced key', async () => {
+      const { app, limit } = appWith(true)
+
+      await request(app).get('/api/v1/does-not-exist').set('X-Real-IP', '203.0.113.7')
+
+      expect(limit).toHaveBeenCalledOnce()
+      const key = limit.mock.calls[0]?.[0] as string
+      expect(key).toMatch(/^public:[0-9a-f]{64}$/)
+      expect(key).not.toContain('203.0.113.7')
+    })
+
+    it('answers 429 with Retry-After before touching any handler', async () => {
+      const { app } = appWith(false)
+
+      const res = await request(app).get('/api/v1/site')
+
+      expect(res.status).toBe(429)
+      expect(res.headers['retry-after']).toMatch(/^[1-9]\d*$/)
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect((res.body as { error: { code: string } }).error.code).toBe('RATE_LIMITED')
+    })
+
+    it('keeps error responses no-store even on public routes', async () => {
+      const { app } = appWith(true)
+
+      const res = await request(app).get('/api/v1/services/Bad%20Slug')
+
+      expect(res.status).toBe(400)
+      expect(res.headers['cache-control']).toBe('no-store')
+    })
   })
 })

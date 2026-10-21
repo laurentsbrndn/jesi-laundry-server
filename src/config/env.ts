@@ -30,8 +30,30 @@ const envSchema = z
     TEST_DATABASE_URL: optional(databaseUrl),
     SEED_ADMIN_EMAIL: optional(z.email().transform((value) => value.toLowerCase())),
     SEED_ADMIN_PASSWORD: optional(z.string().min(12, 'Must be at least 12 characters')),
+    IP_HASH_SALT: z.string().min(32, 'Must be at least 32 characters'),
+    SITE_URL: optional(origin),
+    UPSTASH_REDIS_REST_URL: optional(z.url({ protocol: /^https?$/ })),
+    UPSTASH_REDIS_REST_TOKEN: optional(z.string().min(1)),
   })
   .superRefine((value, ctx) => {
+    // The Upstash pair is all-or-nothing, and mandatory in production (spec §8).
+    const hasUrl = value.UPSTASH_REDIS_REST_URL !== undefined
+    const hasToken = value.UPSTASH_REDIS_REST_TOKEN !== undefined
+    if (hasUrl !== hasToken) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [hasUrl ? 'UPSTASH_REDIS_REST_TOKEN' : 'UPSTASH_REDIS_REST_URL'],
+        message: 'Required when the other Upstash key is set',
+      })
+    }
+    if (value.NODE_ENV === 'production' && !(hasUrl && hasToken)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['UPSTASH_REDIS_REST_URL'],
+        message: 'UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required in production',
+      })
+    }
+
     // Either both seed credentials are given or neither (spec §9.6).
     if ((value.SEED_ADMIN_EMAIL === undefined) !== (value.SEED_ADMIN_PASSWORD === undefined)) {
       const missing =

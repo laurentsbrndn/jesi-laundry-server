@@ -3,13 +3,21 @@ import express, { json, type Express } from 'express'
 import helmet from 'helmet'
 import { env } from '../../config/env.js'
 import { healthPublicRouter } from '../../modules/health/index.js'
+import { createRateLimiter } from '../rate-limit/create-rate-limiter.js'
+import type { RateLimiter } from '../rate-limit/rate-limiter.js'
 import { errorHandler } from '../middleware/error-handler.js'
 import { httpLogger } from '../middleware/http-logger.js'
 import { notFound } from '../middleware/not-found.js'
 import { requestId } from '../middleware/request-id.js'
 import { noStore } from './cache.js'
+import { createPublicRouter, PUBLIC_RATE_LIMIT } from './create-public-router.js'
 
-export function createApp(): Express {
+interface CreateAppOptions {
+  /** Replaces the public-API limiter (tests). */
+  publicLimiter?: RateLimiter
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
   const app = express()
   app.disable('x-powered-by')
 
@@ -22,6 +30,12 @@ export function createApp(): Express {
   app.use(noStore)
 
   app.use('/api/v1', healthPublicRouter)
+  app.use(
+    '/api/v1',
+    createPublicRouter(
+      options.publicLimiter ?? createRateLimiter({ name: 'public', ...PUBLIC_RATE_LIMIT }),
+    ),
+  )
 
   app.use(notFound)
   app.use(errorHandler)

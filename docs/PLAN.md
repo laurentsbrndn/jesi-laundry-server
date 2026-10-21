@@ -191,3 +191,23 @@ Deviations and findings:
 11. **Integration tests** (`tests/integration`) run on the Neon `test` branch only. `tests/setup/global-setup.ts` applies migrations there and refuses to run if `TEST_DATABASE_URL` is the same database as `DATABASE_URL` or `DATABASE_URL_UNPOOLED`; `resetDatabase()` refuses to run unless the connected URL is `TEST_DATABASE_URL`. When it is empty the suite is skipped.
 
 Pending from the owner: `TEST_DATABASE_URL` and `SEED_ADMIN_*` in `.env`; `DATABASE_URL` in the Vercel Preview/Development environments.
+
+## 10. Phase 3 — public read API (implemented 2026-10-21)
+
+Built: `site` (homepage bundle + JSON-LD), `outlets`, `catalog` (categories and services), `testimonials`, `gallery`, `faqs`, `promotions`, plus two small supporting modules, `media` (shared DTO mapper) and `business-profile` (singleton reads). Public router in `core/http/create-public-router.ts`; rate limiters in `core/rate-limit/`; utilities in `core/utils/` (`pagination`, `maps-url`, `whatsapp-url`, `time`, `address`, `slug`, `query`); `core/security/hash.ts` (`hashIp`); `core/http/client-ip.ts`.
+
+Deviations and findings:
+
+1. **New `business-profile` module** (the plan had `site` owning the repository): `outlets` needs the business WhatsApp number, greeting, and timezone, and `site` composes `outlets`, so putting the repository in `site` would create an import cycle. `site` is still the only module that composes others.
+2. **Fail open on the public limiter**: when Upstash is unreachable the request is allowed and a warning is logged, so a Redis outage never takes the public site down. Login (Phase 5) and inquiries (Phase 4) decide their own policy.
+3. **`IP_HASH_SALT` is required** (32+ characters) in every environment, so the app cannot start with a weak default. `UPSTASH_REDIS_REST_*` are all-or-nothing and required when `NODE_ENV=production`; without them the per-instance in-memory limiter is used (local and tests only). The Upstash limiter is covered by mocked tests only; there is no live instance yet.
+4. **`SITE_URL`** (optional origin) is the JSON-LD `url`; it falls back to the first `CORS_ORIGINS` entry. Set it for production.
+5. **Bounded lists**: `/services`, `/testimonials`, `/gallery` are paginated (max 100 per page). `/outlets`, `/service-categories` (and the services inside a category), `/faqs`, `/promotions` are capped at 100 rows.
+6. **Visibility rules**: a service is public only if it and its category are active; a testimonial's service link is shown only while that service is public; outlets need `isActive`; the `/site` primary outlet must also be active (otherwise `primaryOutlet: null`); `/site` and `/site/structured-data` answer 404 when the business profile row is missing.
+7. **JSON-LD** is returned inside `{ data }` (owner decision). `priceRange` is `Rp{min} - Rp{max}` over active prices of public services; closed days are left out of `openingHoursSpecification`.
+8. **Cache headers**: public GETs get `Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=600`; every error response (400, 404, 429) overrides it with `no-store`, and `/health` is never limited or cached. `Retry-After` is sent with 429.
+9. **Client IP** (`x-real-ip`, then `x-forwarded-for`, then the socket) still has to be verified behind the frontend's Vercel rewrite on a preview deployment before the production rate limit is relied on (section 4).
+10. **Tests**: 301 in total. Unit tests cover utilities, both limiters, the middleware, mappers, services, and JSON-LD. Integration tests (`tests/integration/public-*.test.ts`) run every endpoint on the Neon `test` branch: shape, filters, pagination, hidden inactive/unpublished/pending/expired items, 404 and 400, cache headers, and no leaked internal fields. Integration files run serially (`fileParallelism: false`) and the full suite takes about 100 s because of the remote database; the per-test timeout is 60 s.
+11. **Manual checks**: against the seeded dev data, `/site` returned the bundle with the primary outlet, 4 featured services, and 5 FAQs under `tsx` and `vercel dev`; a burst of 310 requests from one IP gave 300 allowed and 10 `429` responses (`Retry-After: 60`), while `/health` and another IP were unaffected.
+
+Pending from the owner: `IP_HASH_SALT` in `.env` and in the Vercel env; `SITE_URL` and the Upstash keys before the first production deploy.

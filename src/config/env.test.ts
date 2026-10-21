@@ -4,6 +4,7 @@ import { parseEnv } from './env.js'
 const BASE = {
   CORS_ORIGINS: 'http://localhost:5173',
   DATABASE_URL: 'postgresql://user:pass@ep-x-pooler.region.aws.neon.tech/neondb?sslmode=require',
+  IP_HASH_SALT: 'a'.repeat(32),
 }
 
 describe('parseEnv', () => {
@@ -16,6 +17,7 @@ describe('parseEnv', () => {
       CORS_ORIGINS: ['http://localhost:5173', 'https://fe.vercel.app'],
       PORT: 3000,
       DATABASE_URL: BASE.DATABASE_URL,
+      IP_HASH_SALT: BASE.IP_HASH_SALT,
     })
   })
 
@@ -25,7 +27,7 @@ describe('parseEnv', () => {
 
   it('lists every missing or invalid key in a single error', () => {
     expect(() => parseEnv({ NODE_ENV: 'staging', LOG_LEVEL: 'loud', PORT: 'abc' })).toThrowError(
-      /NODE_ENV[\s\S]*LOG_LEVEL[\s\S]*CORS_ORIGINS[\s\S]*PORT[\s\S]*DATABASE_URL/,
+      /NODE_ENV[\s\S]*LOG_LEVEL[\s\S]*CORS_ORIGINS[\s\S]*PORT[\s\S]*DATABASE_URL[\s\S]*IP_HASH_SALT/,
     )
   })
 
@@ -105,6 +107,49 @@ describe('parseEnv', () => {
       expect(() =>
         parseEnv({ ...BASE, SEED_ADMIN_EMAIL: 'not-an-email', SEED_ADMIN_PASSWORD: PASSWORD }),
       ).toThrowError(/SEED_ADMIN_EMAIL/)
+    })
+  })
+
+  describe('IP_HASH_SALT, SITE_URL, and Upstash', () => {
+    const UPSTASH = {
+      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'token',
+    }
+
+    it('requires a salt of at least 32 characters', () => {
+      expect(() => parseEnv({ ...BASE, IP_HASH_SALT: undefined })).toThrowError(/IP_HASH_SALT/)
+      expect(() => parseEnv({ ...BASE, IP_HASH_SALT: 'short' })).toThrowError(/IP_HASH_SALT/)
+    })
+
+    it('accepts SITE_URL as an origin only', () => {
+      expect(parseEnv({ ...BASE, SITE_URL: 'https://fe.vercel.app' }).SITE_URL).toBe(
+        'https://fe.vercel.app',
+      )
+      expect(() => parseEnv({ ...BASE, SITE_URL: 'https://fe.vercel.app/x' })).toThrowError(
+        /SITE_URL/,
+      )
+    })
+
+    it('allows no Upstash keys outside production', () => {
+      const parsed = parseEnv({ ...BASE, UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' })
+
+      expect(parsed.UPSTASH_REDIS_REST_URL).toBeUndefined()
+    })
+
+    it('requires both Upstash keys when one is set', () => {
+      expect(() =>
+        parseEnv({ ...BASE, UPSTASH_REDIS_REST_URL: UPSTASH.UPSTASH_REDIS_REST_URL }),
+      ).toThrowError(/UPSTASH_REDIS_REST_TOKEN/)
+      expect(() => parseEnv({ ...BASE, UPSTASH_REDIS_REST_TOKEN: 'token' })).toThrowError(
+        /UPSTASH_REDIS_REST_URL/,
+      )
+    })
+
+    it('requires the Upstash pair in production', () => {
+      expect(() => parseEnv({ ...BASE, NODE_ENV: 'production' })).toThrowError(
+        /required in production/,
+      )
+      expect(parseEnv({ ...BASE, ...UPSTASH, NODE_ENV: 'production' }).NODE_ENV).toBe('production')
     })
   })
 })

@@ -1,0 +1,42 @@
+import type { Express } from 'express'
+import { createApp } from '../../src/core/http/create-app.js'
+
+/** The real app against the Neon test branch, with the public rate limit out of the way. */
+export function createTestApp(): Express {
+  return createApp({
+    publicLimiter: {
+      limit: () => Promise.resolve({ allowed: true, remaining: 1000, resetAt: 0 }),
+    },
+  })
+}
+
+export const PUBLIC_CACHE_CONTROL = 'public, max-age=0, s-maxage=60, stale-while-revalidate=600'
+
+/** Fields that must never reach the public API. */
+export const INTERNAL_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'sortOrder',
+  'isActive',
+  'isPublished',
+  'status',
+  'categoryId',
+  'serviceId',
+  'outletId',
+  'mediaId',
+  'passwordHash',
+  'ipHash',
+] as const
+
+/** Recursively collects every key in a JSON value. */
+export function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKeys(item, keys)
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      keys.add(key)
+      collectKeys(child, keys)
+    }
+  }
+  return keys
+}

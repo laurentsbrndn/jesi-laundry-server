@@ -37,3 +37,9 @@ export class PayloadTooLargeError extends AppError {
     super('PAYLOAD_TOO_LARGE', message)
   }
 }
+
+export class RateLimitedError extends AppError {
+  constructor(message = 'Too many requests, please try again later') {
+    super('RATE_LIMITED', message)
+  }
+}
