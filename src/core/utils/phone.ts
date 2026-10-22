@@ -36,3 +36,27 @@ export const phoneSchema = z
     }
     return normalized
   })
+
+/** Fewer digits than this would match almost every number, so such a search is not treated as a phone. */
+const MIN_PHONE_SEARCH_DIGITS = 3
+
+/**
+ * Turns what an admin typed in a search box into a piece of an E.164 number that can be matched with
+ * `contains`, or null when the text does not look like a phone number. A complete number is
+ * normalized ("0812-3456-7890" and "+62 812 3456 7890" both give "+6281234567890"); a partial one
+ * keeps its national digits ("0812" gives "812", "+62812" gives "812").
+ */
+export function phoneSearchFragment(input: string): string | null {
+  const compact = input.trim().replace(/[\s().-]/g, '')
+  if (!/^\+?\d+$/.test(compact)) return null
+
+  const normalized = normalizeIndonesianPhone(compact)
+  if (normalized !== null) return normalized
+
+  let national = compact
+  if (national.startsWith('+62')) national = national.slice(3)
+  else if (national.startsWith('62')) national = national.slice(2)
+  else if (national.startsWith('+')) return null
+  national = national.replace(/^0+/, '')
+  return national.length >= MIN_PHONE_SEARCH_DIGITS ? national : null
+}

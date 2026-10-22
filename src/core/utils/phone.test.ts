@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeIndonesianPhone, phoneSchema } from './phone.js'
+import { normalizeIndonesianPhone, phoneSchema, phoneSearchFragment } from './phone.js'
 
 describe('normalizeIndonesianPhone', () => {
   it.each([
@@ -59,4 +59,31 @@ describe('phoneSchema', () => {
   it('rejects overly long input before normalizing', () => {
     expect(phoneSchema.safeParse('0'.repeat(31)).success).toBe(false)
   })
+})
+
+describe('phoneSearchFragment', () => {
+  it.each([
+    ['0812-3456-7890', '+6281234567890'],
+    ['+62 812 3456 7890', '+6281234567890'],
+    ['6281234567890', '+6281234567890'],
+    ['+62 0812 3456 7890', '+6281234567890'],
+  ])('normalizes the complete number %s', (input, expected) => {
+    expect(phoneSearchFragment(input)).toBe(expected)
+  })
+
+  it.each([
+    ['0812', '812'],
+    ['+62812', '812'],
+    ['62 812 34', '81234'],
+    ['(021) 555', '21555'],
+  ])('keeps the national digits of the partial number %s', (input, expected) => {
+    expect(phoneSearchFragment(input)).toBe(expected)
+  })
+
+  it.each(['', 'sari', '08', '+1 212 555 0100', '0812-abc', '12'])(
+    'is not a phone search for %j',
+    (input) => {
+      expect(phoneSearchFragment(input)).toBeNull()
+    },
+  )
 })

@@ -6,6 +6,7 @@ import { siteAdminRouter } from '../../modules/business-profile/index.js'
 import { catalogAdminRouter } from '../../modules/catalog/index.js'
 import { faqsAdminRouter } from '../../modules/faqs/index.js'
 import { galleryAdminRouter } from '../../modules/gallery/index.js'
+import { inquiriesAdminRouter } from '../../modules/inquiries/index.js'
 import { promotionsAdminRouter } from '../../modules/promotions/index.js'
 import { testimonialsAdminRouter } from '../../modules/testimonials/index.js'
 import { outletsAdminRouter } from '../../modules/outlets/index.js'
@@ -38,6 +39,7 @@ export function createAdminRouter(auth: AuthModule, mediaRouter?: Router): Route
     galleryAdminRouter,
     faqsAdminRouter,
     promotionsAdminRouter,
+    inquiriesAdminRouter,
   )
   router.use(notFound)
   return router

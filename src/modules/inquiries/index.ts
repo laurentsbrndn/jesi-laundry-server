@@ -1,6 +1,7 @@
 import type { Router } from 'express'
 import { env } from '../../config/env.js'
 import { prisma } from '../../core/db/prisma.js'
+import { runInTransaction } from '../../core/db/transaction.js'
 import {
   createDisabledTurnstileVerifier,
   createTurnstileVerifier,
@@ -12,8 +13,13 @@ import { createMailer } from '../../core/mail/create-mailer.js'
 import type { Mailer } from '../../core/mail/mailer.js'
 import { createRateLimiter } from '../../core/rate-limit/create-rate-limiter.js'
 import type { RateLimiter } from '../../core/rate-limit/rate-limiter.js'
+import { auditService } from '../audit/index.js'
 import { catalogService } from '../catalog/index.js'
 import { outletsService } from '../outlets/index.js'
+import { createInquiriesAdminController } from './inquiries.admin.controller.js'
+import { createInquiriesAdminRepository } from './inquiries.admin.repository.js'
+import { createInquiriesAdminRouter } from './inquiries.admin.routes.js'
+import { createInquiriesAdminService } from './inquiries.admin.service.js'
 import { createInquiriesController } from './inquiries.controller.js'
 import { createInquiriesPublicRouter } from './inquiries.public.routes.js'
 import { createInquiriesRepository } from './inquiries.repository.js'
@@ -59,3 +65,13 @@ export function createInquiriesRouter(overrides: InquiriesOverrides = {}): Route
     logger,
   })
 }
+
+export const inquiriesAdminRouter = createInquiriesAdminRouter(
+  createInquiriesAdminController(
+    createInquiriesAdminService({
+      repository: createInquiriesAdminRepository(prisma),
+      audit: auditService,
+      transaction: runInTransaction,
+    }),
+  ),
+)
