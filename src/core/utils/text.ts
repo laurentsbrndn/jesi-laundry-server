@@ -18,6 +18,8 @@ export const singleLine = (min: number, max: number) =>
     .string()
     .transform((value) => removeControlChars(value, false).replace(/\s+/g, ' ').trim())
     .pipe(z.string().min(min).max(max))
+    // JSON Schema cannot see through the transform, so the limits are repeated for the API docs.
+    .meta({ minLength: min, maxLength: max })
 
 /** Free text keeps its line breaks; other control characters are removed. */
 export const multiLine = (min: number, max: number) =>
@@ -25,3 +27,4 @@ export const multiLine = (min: number, max: number) =>
     .string()
     .transform((value) => removeControlChars(value.replaceAll('\r\n', '\n'), true).trim())
     .pipe(z.string().min(min).max(max))
+    .meta({ minLength: min, maxLength: max })

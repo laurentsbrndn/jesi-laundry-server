@@ -69,6 +69,26 @@ export default defineConfig(
     },
   },
   {
+    // Only the OpenAPI document builder (src/openapi/) may import a module's *.openapi.ts file; the
+    // runtime must never depend on the documentation layer.
+    files: ['src/**/*.ts'],
+    ignores: ['src/openapi/**', 'src/**/*.test.ts'],
+    rules: {
+      'import-x/no-restricted-paths': [
+        'error',
+        {
+          zones: [
+            {
+              target: './src',
+              from: './src/modules/**/*.openapi.ts',
+              message: 'Only src/openapi/ may import a module OpenAPI file.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The only readers of process.env (CLAUDE.md, docs/PLAN.md D6).
     files: ['src/config/env.ts', 'prisma.config.ts'],
     rules: { 'no-restricted-properties': 'off' },

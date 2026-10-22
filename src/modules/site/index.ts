@@ -20,3 +20,5 @@ const siteService = createSiteService({
 })
 
 export const sitePublicRouter = createSitePublicRouter(createSiteController(siteService))
+
+export type { SiteBundleDto } from './site.service.js'

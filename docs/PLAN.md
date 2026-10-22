@@ -385,3 +385,34 @@ Phase 8 is split into six sub-phases, each verified and committed on its own: 8.
 6. **Not automated**: the audit log has no retention job (owner decision), and the cron does not delete inquiries in other statuses; both are for the owner to revisit.
 
 Verification: unit tests for the env rules, the constant-time guard, and the service (cutoffs, counts, audit rules); integration tests on the Neon `test` branch (`cron-cleanup`): 401 cases that delete nothing, closed route without a secret, GET only, exact retention boundaries, statuses that must stay, retention counted from the last change, custom retention, expired versus valid sessions, response and audit row without personal data, and idempotence. The real cron schedule was not run (it needs a deployed project).
+
+### 14.2 — OpenAPI: foundation, public API, auth, health, cron (implemented 2026-10-22)
+
+`docs/openapi.json` (OpenAPI 3.1, 18 operations) is generated from the Zod schemas with `npm run docs:openapi`; `npm run docs:openapi:check` fails when the committed file is out of date (8.4 runs it in CI). The generator needs no `.env`, database, or external service. It is not served by the API: the file is for Bruno, Postman, and the frontend team.
+
+**Dependencies (dev only, verified 2026-10-22).** `zod-openapi` 6.0.2 (released 2026-08-31; peer `zod ^4.0.0`, installed Zod 4.6.7; Node ≥22.14; MIT; uses Zod's native `.meta()`, no patching of Zod). `@seriousme/openapi-schema-validator` 2.11.0 (released 2026-09-25; MIT; monthly releases, about 190 000 downloads a week, not deprecated) validates the generated document in a test.
+
+**Structure.**
+
+- Each module owns `src/modules/<module>/<module>.openapi.ts`: its operations and response schemas, next to the request schemas it reuses (`*.schema.ts`). These files import only schemas and types, so they have no side effects.
+- `src/openapi/common.ts` holds the shared pieces (success and paginated envelopes, `PageMeta`, `WarningsMeta`, the `ErrorResponse` envelope, `errorResponses()`, `Media`). `src/openapi/site.ts` defines `/site`, because the homepage bundle combines schemas of several modules. `src/openapi/document.ts` merges all paths (a path and method defined twice throws), adds the info, servers, tags, and security schemes, and renders the file. `scripts/generate-openapi.ts` writes or checks it.
+- **ESLint** (`import-x/no-restricted-paths`): only `src/openapi/` (and tests and scripts, which are outside `src/`) may import a module's `*.openapi.ts`, so the runtime never depends on the documentation layer. Checked with a temporary violation.
+- `singleLine`, `multiLine` (`core/utils/text.ts`) now carry `minLength`/`maxLength` in `.meta()`, because JSON Schema cannot see through their `transform().pipe()`. Validation behavior is unchanged.
+- `servers`: `http://localhost:3000/api/v1` and a placeholder `https://{apiProject}.vercel.app/api/v1` (domains are still placeholders).
+
+**Drift guards (three layers).**
+
+1. _Compile time_: every response schema is wrapped in `describesDto<Dto>()`, so a field that the mapper's DTO has and the schema lacks, or with another type, fails `npm run typecheck`.
+2. _Run time_: `tests/integration/openapi-contract.test.ts` parses real responses of every documented endpoint (and the error envelope) with the strict schemas, so a documented field that the API does not return, or a returned field that is not documented, fails. Both guards were shown to fail by removing a documented field.
+3. _Routes_: `tests/openapi/openapi-drift.test.ts` lists the routes of the real app (`tests/helpers/routes.ts` walks the Express router tree and finds each mount point with probe paths) and checks both directions: every documented operation exists, and every route is documented. A new mount point makes the helper throw until a probe is added.
+
+Other tests: the document is valid OpenAPI 3.1; it equals the committed file; operation ids are unique; every operation has a tag, a summary, and a 500; tags and security schemes are declared; path parameters match; no internal column (`ipHash`, `sortOrder`, …) appears in a schema; `mergePaths`; the text helpers.
+
+**Mandatory step for 8.3 (do not skip).** `tests/openapi/openapi-drift.test.ts` contains `ADMIN_ROUTES_NOT_YET_DOCUMENTED`, an explicit list of the 73 admin routes that exist but are not documented yet (everything under `/api/v1/admin/` except `/admin/auth/*`). **8.3 must delete this list and the test that checks it**, so that from then on every route of the app must be documented. The remaining tests of that file already cover the whole app. Do not add entries to the list; a new route must get an operation.
+
+Findings and limits:
+
+1. Integers render with `maximum: 9007199254740991` and `uuid`/`date-time` with long `pattern` strings (Zod's JSON Schema output). Harmless for clients; left as generated.
+2. The `Origin` rule for admin writes cannot be modeled as a header parameter, so it is described in the document description and in each admin write operation.
+3. `docs/openapi.json` is in `.prettierignore`: the generator owns its formatting (2-space JSON and a trailing newline).
+4. The README with usage instructions comes in 8.5.
