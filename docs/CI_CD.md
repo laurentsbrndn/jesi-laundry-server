@@ -115,3 +115,8 @@ Vercel men-deploy kode begitu `main` berubah, sedangkan migrasi manual. Karena i
 Workflow hanya ditulis dan diperiksa secara lokal (sintaks YAML dan tes invarian di `tests/ci/`). Tidak ada panggilan ke GitHub, Vercel, atau database produksi, dan `migrate deploy` tidak pernah dijalankan. Run pertama di GitHub baru akan terjadi setelah Anda membuat secret dan melakukan push.
 
 Catatan pengukuran: kecepatan Neon berubah dari hari ke hari (run penuh sebelumnya pernah hanya 429 detik untuk suite yang lebih kecil), jadi selisih 972 ke 342 detik bukan hanya akibat reset yang lebih cepat. Penghematan yang bisa dihitung langsung dari reset adalah sekitar 0,43 detik per tes x 416 tes, kira-kira 3 menit pada latensi 31 ms.
+
+## Hardening berikutnya
+
+- **Pin Actions ke SHA commit** (atau aktifkan Dependabot untuk GitHub Actions). Saat ini `actions/checkout` dan `actions/setup-node` dipin ke tag versi yang persis, tetapi sebuah tag dapat dipindahkan oleh pemiliknya; SHA tidak bisa. Tidak menahan go-live.
+- Secret produksi berupa repository secret (bagian "Kenapa manual"): jangan menambah kolaborator dengan akses tulis tanpa memikirkan hal itu.

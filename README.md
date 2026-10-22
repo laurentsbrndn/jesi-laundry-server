@@ -294,7 +294,7 @@ Centang semuanya sebelum memberi tahu pelanggan.
 
 **IP pengunjung dan pembatas laju**
 
-- [ ] Di balik rewrite, alamat IP pengunjung benar: pada deployment Preview/Production, lakukan beberapa login gagal dari dua jaringan berbeda (misalnya Wi-Fi dan data seluler) lewat domain frontend, lalu lihat log Vercel: hash IP pada kedua jaringan **berbeda** dan tidak konstan. Bila semua pengunjung memiliki hash yang sama, kunci pembatas salah dan semua orang berbagi satu batas.
+- [ ] **GO-LIVE DITAHAN sampai `CLIENT_IP_HEADER` terukur di Preview.** Cara mengukur: (1) deploy Preview dengan `CLIENT_IP_HEADER=x-real-ip` (apa pun nilainya; aplikasi menolak start tanpa nilai); (2) lewat domain frontend, lakukan satu atau dua login salah dari dua jaringan berbeda (misalnya Wi-Fi dan data seluler); (3) di log Vercel cari baris `Failed admin login`: field `ipSources` berisi hash tiap sumber (`x-real-ip`, `x-forwarded-for`, `x-vercel-forwarded-for`, `socket`; `null` berarti header tidak ada, `invalid` berarti bukan alamat IP). Header yang benar adalah yang hash-nya **berbeda antara kedua jaringan** dan stabil untuk jaringan yang sama; sumber yang hash-nya sama di kedua jaringan adalah alamat proxy, bukan pengunjung; (4) isi `CLIENT_IP_HEADER` dengan header itu di Production dan Preview, deploy ulang; (5) ulangi enam login salah dari satu jaringan: jaringan lain tetap bisa login (tidak ikut 429).
 - [ ] Instance Upstash Redis dibuat; `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN` diisi. Uji: enam login salah berturut-turut menghasilkan 429 dengan `Retry-After`.
 - [ ] Ketahui perilaku saat Upstash mati: login **gagal tertutup** (429, tidak ada yang bisa masuk), sedangkan API publik dan formulir kontak **gagal terbuka** (tetap melayani, dengan peringatan di log).
 - [ ] Cache: `x-vercel-cache` pada GET publik lewat frontend tidak menumpuk dua lapis (D8 di `docs/PLAN.md`); respons admin dan auth selalu `no-store`.
@@ -302,6 +302,7 @@ Centang semuanya sebelum memberi tahu pelanggan.
 **Formulir kontak dan email**
 
 - [ ] Kunci Turnstile asli dibuat di Cloudflare untuk domain frontend; `TURNSTILE_SECRET_KEY` diisi, `TURNSTILE_ENABLED=true`, dan frontend memakai site key yang sama.
+- [ ] **Batasi hostname widget Turnstile di Cloudflare ke domain frontend** (Widget, Hostname Management). Tanpa itu site key yang publik bisa ditanam di halaman lain untuk memperoleh token yang valid.
 - [ ] Domain pengirim diverifikasi di Resend; `MAIL_FROM` memakai domain itu (bukan `onboarding@resend.dev`, yang hanya mengirim ke akun Resend); `INQUIRY_NOTIFY_TO` berisi email pemilik.
 - [ ] Kirim satu inquiry nyata lewat frontend: tersimpan (`NEW`), email diterima, dan `notifiedAt` terisi.
 
@@ -316,6 +317,9 @@ Centang semuanya sebelum memberi tahu pelanggan.
 
 **Operasional**
 
+- [ ] **Aktifkan Deployment Protection untuk Preview** di Vercel (Settings, Deployment Protection): deployment Preview memakai kunci uji dan database `dev`, tetapi tetap berjalan dengan aturan produksi dan dapat dijangkau publik. Pastikan password akun OWNER di database `dev` kuat (12 karakter atau lebih, tidak dipakai di tempat lain).
+- [ ] Log permintaan tidak memuat data pribadi: satu baris log hanya berisi metode, path tanpa query string, id permintaan, dan status; tidak ada IP, lokasi, atau user agent (hash IP hanya ada pada baris login gagal).
+- [ ] Hardening berikutnya (tidak menahan go-live): pin Actions di `.github/workflows/ci.yml` ke SHA commit, atau aktifkan Dependabot untuk GitHub Actions, karena tag versi bisa dipindahkan oleh pemiliknya.
 - [ ] Migrasi diterapkan ke `main` (9.1) dan `GET /health` menjawab `ok`.
 - [ ] Login berhasil di deployment Vercel (memastikan biner argon2 berjalan di sana).
 - [ ] Log cron diperiksa: setelah 02:00 WIB pertama (19:00 UTC), log Vercel untuk `/api/v1/internal/cron/cleanup` menunjukkan jawaban 200 dan baris `Cleanup finished` dengan hitungan. Cron juga bisa dipicu manual dari halaman Cron Jobs proyek Vercel (bila tombolnya tersedia di paket Anda), atau dengan `curl` seperti di 9.5.
