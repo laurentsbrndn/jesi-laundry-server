@@ -37,7 +37,7 @@ describe('site service', () => {
   it('composes every section of the homepage bundle', async () => {
     const { service, deps } = build()
 
-    const bundle = await service.getBundle()
+    const bundle = await service.getBundle('id')
 
     expect(Object.keys(bundle).sort()).toEqual([
       'businessProfile',
@@ -47,22 +47,35 @@ describe('site service', () => {
       'primaryOutlet',
       'promotions',
     ])
-    expect(deps.catalog.listFeatured).toHaveBeenCalledWith(8)
-    expect(deps.testimonials.listFeatured).toHaveBeenCalledWith(6)
+    expect(deps.catalog.listFeatured).toHaveBeenCalledWith(8, 'id')
+    expect(deps.testimonials.listFeatured).toHaveBeenCalledWith(6, 'id')
     expect(bundle.primaryOutlet).toBeNull()
+  })
+
+  it('asks every section for the requested language', async () => {
+    const { service, deps } = build()
+
+    await service.getBundle('en')
+
+    expect(deps.businessProfile.getProfile).toHaveBeenCalledWith('en')
+    expect(deps.outlets.getPrimary).toHaveBeenCalledWith('en')
+    expect(deps.catalog.listFeatured).toHaveBeenCalledWith(8, 'en')
+    expect(deps.testimonials.listFeatured).toHaveBeenCalledWith(6, 'en')
+    expect(deps.promotions.listActive).toHaveBeenCalledWith('en')
+    expect(deps.faqs.list).toHaveBeenCalledWith('en')
   })
 
   it('throws NotFoundError when the business profile is missing', async () => {
     const { service } = build({ profile: null })
 
-    await expect(service.getBundle()).rejects.toBeInstanceOf(NotFoundError)
-    await expect(service.getStructuredData()).rejects.toBeInstanceOf(NotFoundError)
+    await expect(service.getBundle('id')).rejects.toBeInstanceOf(NotFoundError)
+    await expect(service.getStructuredData('id')).rejects.toBeInstanceOf(NotFoundError)
   })
 
   it('builds structured data with the configured site url and price range', async () => {
     const { service } = build()
 
-    await expect(service.getStructuredData()).resolves.toMatchObject({
+    await expect(service.getStructuredData('id')).resolves.toMatchObject({
       '@type': 'DryCleaningOrLaundry',
       url: 'https://jesi.vercel.app',
       priceRange: 'Rp5.000 - Rp9.000',

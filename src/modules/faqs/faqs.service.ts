@@ -3,9 +3,9 @@ import type { FaqsRepository } from './faqs.repository.js'
 
 export function createFaqsService(repository: FaqsRepository) {
   return {
-    async list(): Promise<FaqDto[]> {
-      const rows = await repository.findPublished()
-      return rows.map(toFaqDto)
+    async list(locale: string): Promise<FaqDto[]> {
+      const rows = await repository.findPublished(locale)
+      return rows.map((row) => toFaqDto(row, locale))
     },
   }
 }

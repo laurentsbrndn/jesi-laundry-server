@@ -16,9 +16,8 @@ function testimonial(overrides: Partial<TestimonialAdminRow> = {}): TestimonialA
   return {
     id: uuid(1),
     customerName: 'Sari Dewi',
-    customerLabel: null,
     rating: 5,
-    content: 'Bersih dan wangi.',
+    translations: [{ locale: 'id', customerLabel: null, content: 'Bersih dan wangi.' }],
     avatarId: null,
     serviceId: null,
     status: 'APPROVED',
@@ -39,12 +38,13 @@ function setup(rows: TestimonialAdminRow[] = [testimonial()], services: string[]
     find: vi.fn((id: string) => Promise.resolve(byId.get(id) ?? null)),
     serviceExists: vi.fn((id: string) => Promise.resolve(services.includes(id))),
     nextSortOrder: vi.fn().mockResolvedValue(6),
-    create: vi.fn((data: Partial<TestimonialAdminRow>) =>
-      Promise.resolve(testimonial({ id: uuid(2), ...data })),
+    create: vi.fn((data: { status: 'PENDING' | 'APPROVED' | 'REJECTED' }) =>
+      Promise.resolve(testimonial({ id: uuid(2), status: data.status })),
     ),
-    update: vi.fn((id: string, data: Partial<TestimonialAdminRow>) =>
+    update: vi.fn((id: string, data: Partial<TestimonialAdminRow>, _translations?: unknown) =>
       Promise.resolve({ ...(byId.get(id) as TestimonialAdminRow), ...data }),
     ),
+    deleteTranslation: vi.fn().mockResolvedValue(1),
     delete: vi.fn().mockResolvedValue(undefined),
     findExistingIds: vi.fn((ids: readonly string[]) =>
       Promise.resolve(ids.filter((id) => byId.has(id))),
@@ -66,7 +66,7 @@ function setup(rows: TestimonialAdminRow[] = [testimonial()], services: string[]
 const input = {
   customerName: 'Budi',
   rating: 4,
-  content: 'Rapi.',
+  translations: { id: { content: 'Rapi.' } },
   isFeatured: false,
   status: 'APPROVED' as const,
 }
@@ -99,6 +99,41 @@ describe('create', () => {
   })
 })
 
+describe('translations', () => {
+  it('audits which languages were written, never the texts', async () => {
+    const { subject, repository, record } = setup()
+    const translations = { en: { content: 'Very clean.' } }
+
+    await subject.update(ACTOR, uuid(1), { translations })
+
+    expect(repository.update).toHaveBeenCalledWith(uuid(1), {}, translations, TX)
+    const entry = record.mock.calls[0]?.[0] as { metadata: unknown }
+    expect(entry.metadata).toEqual({ fields: [], locales: ['en'] })
+  })
+
+  it('removes one language, but never the default one', async () => {
+    const { subject, repository } = setup()
+
+    await subject.removeTranslation(ACTOR, uuid(1), 'en')
+    expect(repository.deleteTranslation).toHaveBeenCalledWith(uuid(1), 'en', TX)
+    await expect(subject.removeTranslation(ACTOR, uuid(1), 'id')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+  })
+
+  it('answers 404 for a missing testimonial or language', async () => {
+    const { subject, repository } = setup()
+    repository.deleteTranslation.mockResolvedValueOnce(0)
+
+    await expect(subject.removeTranslation(ACTOR, uuid(99), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+    await expect(subject.removeTranslation(ACTOR, uuid(1), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+  })
+})
+
 describe('update', () => {
   it('answers 404 and validates the service when it is sent', async () => {
     const { subject } = setup()
@@ -119,7 +154,7 @@ describe('status', () => {
 
     const result = await subject.updateStatus(ACTOR, uuid(1), 'REJECTED')
 
-    expect(repository.update).toHaveBeenCalledWith(uuid(1), { status: 'REJECTED' }, TX)
+    expect(repository.update).toHaveBeenCalledWith(uuid(1), { status: 'REJECTED' }, undefined, TX)
     expect(result.status).toBe('REJECTED')
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: { fields: ['status'] } }),

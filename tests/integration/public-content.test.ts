@@ -47,7 +47,14 @@ describe.skipIf(!hasTestDatabase)('public content API (Neon test branch)', () =>
       expect(res.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL)
       const body = res.body as { data: { customerName: string; rating: number }[]; meta: unknown }
       expect(body.data.map((item) => item.customerName)).toEqual(['Disetujui 1', 'Disetujui 2'])
-      expect(body.meta).toEqual({ page: 1, pageSize: 20, total: 2, totalPages: 1 })
+      expect(body.meta).toEqual({
+        page: 1,
+        pageSize: 20,
+        total: 2,
+        totalPages: 1,
+        locale: 'id',
+        fallback: false,
+      })
     })
 
     it('filters by featured and paginates', async () => {
@@ -102,8 +109,16 @@ describe.skipIf(!hasTestDatabase)('public content API (Neon test branch)', () =>
         id: gallery.id,
         caption: 'Toko',
         image: { url: media.url, width: 1200, height: 800, altText: media.altText },
+        fallback: false,
       })
-      expect(body.meta).toEqual({ page: 1, pageSize: 20, total: 1, totalPages: 1 })
+      expect(body.meta).toEqual({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        totalPages: 1,
+        locale: 'id',
+        fallback: false,
+      })
       const keys = collectKeys(res.body)
       for (const field of ['publicId', 'bytes', 'format', 'uploadedById', ...INTERNAL_FIELDS]) {
         expect(keys.has(field), field).toBe(false)
@@ -120,7 +135,14 @@ describe.skipIf(!hasTestDatabase)('public content API (Neon test branch)', () =>
 
       const body = res.body as { data: { caption: string }[]; meta: unknown }
       expect(body.data.map((item) => item.caption)).toEqual(['tiga'])
-      expect(body.meta).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 })
+      expect(body.meta).toEqual({
+        page: 2,
+        pageSize: 2,
+        total: 3,
+        totalPages: 2,
+        locale: 'id',
+        fallback: false,
+      })
     })
 
     it('rejects an invalid pageSize', async () => {
@@ -140,11 +162,14 @@ describe.skipIf(!hasTestDatabase)('public content API (Neon test branch)', () =>
       expect(res.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL)
       const data = (res.body as { data: { question: string; answer: string }[] }).data
       expect(data.map((faq) => faq.question)).toEqual(['Pertama?', 'Kedua?'])
-      expect(Object.keys(data[0] ?? {}).sort()).toEqual(['answer', 'id', 'question'])
+      expect(Object.keys(data[0] ?? {}).sort()).toEqual(['answer', 'fallback', 'id', 'question'])
     })
 
     it('returns an empty list when nothing is published', async () => {
-      expect((await request(app).get('/api/v1/faqs')).body).toEqual({ data: [] })
+      expect((await request(app).get('/api/v1/faqs')).body).toEqual({
+        data: [],
+        meta: { locale: 'id', fallback: false },
+      })
     })
   })
 

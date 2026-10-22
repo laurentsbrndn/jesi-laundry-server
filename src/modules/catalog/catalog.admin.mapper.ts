@@ -1,3 +1,4 @@
+import { defaultTranslation, toTranslationMap } from '../../core/i18n/pick.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type {
   CategoryAdminRow,
@@ -6,11 +7,27 @@ import type {
   ServiceAdminRow,
 } from './catalog.admin.repository.js'
 
+export interface CategoryTextDto {
+  name: string
+  description: string | null
+}
+
+export interface ServiceTextDto {
+  name: string
+  summary: string
+  description: string | null
+}
+
+export interface PriceTextDto {
+  label: string
+  note: string | null
+}
+
 export interface CategoryAdminDto {
   id: string
-  name: string
   slug: string
-  description: string | null
+  /** Every language that has a translation, keyed by language code. */
+  translations: Record<string, CategoryTextDto>
   isActive: boolean
   sortOrder: number
   serviceCount: number
@@ -22,14 +39,13 @@ export interface CategoryAdminDto {
 export interface PriceAdminDto {
   id: string
   serviceId: string
-  label: string
+  translations: Record<string, PriceTextDto>
   unit: string
   /** Integer Rupiah; 0 means free. */
   price: number
   isStartingPrice: boolean
   minQuantity: number | null
   turnaroundHours: number | null
-  note: string | null
   isActive: boolean
   sortOrder: number
   createdAt: string
@@ -39,11 +55,10 @@ export interface PriceAdminDto {
 export interface ServiceAdminDto {
   id: string
   categoryId: string
+  /** `name` is in the default language. */
   category: { id: string; name: string; slug: string; isActive: boolean }
-  name: string
   slug: string
-  summary: string
-  description: string | null
+  translations: Record<string, ServiceTextDto>
   imageId: string | null
   image: MediaDto | null
   isFeatured: boolean
@@ -61,9 +76,11 @@ export interface ServiceAdminDetailDto extends ServiceAdminDto {
 export function toCategoryAdminDto(row: CategoryAdminRow): CategoryAdminDto {
   return {
     id: row.id,
-    name: row.name,
     slug: row.slug,
-    description: row.description,
+    translations: toTranslationMap(row.translations, (text) => ({
+      name: text.name,
+      description: text.description,
+    })),
     isActive: row.isActive,
     sortOrder: row.sortOrder,
     serviceCount: row._count.services,
@@ -76,13 +93,15 @@ export function toPriceAdminDto(row: PriceAdminRow): PriceAdminDto {
   return {
     id: row.id,
     serviceId: row.serviceId,
-    label: row.label,
+    translations: toTranslationMap(row.translations, (text) => ({
+      label: text.label,
+      note: text.note,
+    })),
     unit: row.unit,
     price: row.price,
     isStartingPrice: row.isStartingPrice,
     minQuantity: row.minQuantity,
     turnaroundHours: row.turnaroundHours,
-    note: row.note,
     isActive: row.isActive,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.toISOString(),
@@ -96,14 +115,16 @@ export function toServiceAdminDto(row: ServiceAdminRow): ServiceAdminDto {
     categoryId: row.categoryId,
     category: {
       id: row.category.id,
-      name: row.category.name,
+      name: defaultTranslation(row.category.translations)?.name ?? '',
       slug: row.category.slug,
       isActive: row.category.isActive,
     },
-    name: row.name,
     slug: row.slug,
-    summary: row.summary,
-    description: row.description,
+    translations: toTranslationMap(row.translations, (text) => ({
+      name: text.name,
+      summary: text.summary,
+      description: text.description,
+    })),
     imageId: row.imageId,
     image: toNullableMediaDto(row.image),
     isFeatured: row.isFeatured,

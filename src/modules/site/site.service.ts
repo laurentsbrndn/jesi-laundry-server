@@ -34,7 +34,7 @@ interface SiteServiceDeps {
 /** Composes the other modules (through their public surface) into the homepage bundle. */
 export function createSiteService(deps: SiteServiceDeps) {
   return {
-    async getBundle(): Promise<SiteBundleDto> {
+    async getBundle(locale: string): Promise<SiteBundleDto> {
       const [
         businessProfile,
         primaryOutlet,
@@ -43,12 +43,12 @@ export function createSiteService(deps: SiteServiceDeps) {
         promotions,
         faqs,
       ] = await Promise.all([
-        deps.businessProfile.getProfile(),
-        deps.outlets.getPrimary(),
-        deps.catalog.listFeatured(FEATURED_SERVICES_LIMIT),
-        deps.testimonials.listFeatured(FEATURED_TESTIMONIALS_LIMIT),
-        deps.promotions.listActive(),
-        deps.faqs.list(),
+        deps.businessProfile.getProfile(locale),
+        deps.outlets.getPrimary(locale),
+        deps.catalog.listFeatured(FEATURED_SERVICES_LIMIT, locale),
+        deps.testimonials.listFeatured(FEATURED_TESTIMONIALS_LIMIT, locale),
+        deps.promotions.listActive(locale),
+        deps.faqs.list(locale),
       ])
       if (businessProfile === null) throw new NotFoundError('Site is not configured')
       return {
@@ -61,10 +61,10 @@ export function createSiteService(deps: SiteServiceDeps) {
       }
     },
 
-    async getStructuredData(): Promise<Record<string, unknown>> {
+    async getStructuredData(locale: string): Promise<Record<string, unknown>> {
       const [profile, outlet, priceRange] = await Promise.all([
-        deps.businessProfile.getProfile(),
-        deps.outlets.getPrimary(),
+        deps.businessProfile.getProfile(locale),
+        deps.outlets.getPrimary(locale),
         deps.catalog.getPriceRange(),
       ])
       if (profile === null) throw new NotFoundError('Site is not configured')

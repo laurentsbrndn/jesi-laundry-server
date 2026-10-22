@@ -1,5 +1,7 @@
 import type { Actor } from '../../core/auth/actor.js'
 import type { TransactionRunner } from '../../core/db/transaction.js'
+import { assertNotDefaultLocale, translationLocales } from '../../core/i18n/admin.js'
+import { DEFAULT_LOCALE } from '../../core/i18n/locales.js'
 import { ConflictError, NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import { definedFields } from '../../core/utils/object.js'
 import { applyReorder, findUnknownIds } from '../../core/utils/reorder.js'
@@ -57,7 +59,7 @@ export function createGalleryAdminService({
             mediaId: input.mediaId,
             isPublished: input.isPublished,
             sortOrder: await repository.nextSortOrder(tx),
-            ...definedFields({ caption: input.caption }),
+            translations: input.translations ?? { [DEFAULT_LOCALE]: {} },
           },
           tx,
         )
@@ -67,7 +69,10 @@ export function createGalleryAdminService({
             action: 'CREATE',
             entityType,
             entityId: created.id,
-            metadata: { fields: Object.keys(definedFields(input)) },
+            metadata: {
+              fields: Object.keys(definedFields(input)),
+              locales: translationLocales(input.translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -82,17 +87,18 @@ export function createGalleryAdminService({
       id: string,
       input: UpdateGalleryItemBody,
     ): Promise<GalleryItemAdminDto> {
-      const changes = definedFields(input)
+      const { translations, ...scalars } = input
+      const changes = definedFields(scalars)
       const row = await transaction(async (tx) => {
         if ((await repository.find(id, tx)) === null) throw notFound()
-        const updated = await repository.update(id, changes, tx)
+        const updated = await repository.update(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType,
             entityId: id,
-            metadata: { fields: Object.keys(changes) },
+            metadata: { fields: Object.keys(changes), locales: translationLocales(translations) },
             ipHash: actor.ipHash,
           },
           tx,
@@ -113,6 +119,27 @@ export function createGalleryAdminService({
             action: 'DELETE',
             entityType,
             entityId: id,
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removeTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.find(id, tx)) === null) throw notFound()
+        if ((await repository.deleteTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
             ipHash: actor.ipHash,
           },
           tx,

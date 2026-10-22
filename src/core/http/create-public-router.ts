@@ -6,6 +6,8 @@ import { outletsPublicRouter } from '../../modules/outlets/index.js'
 import { promotionsPublicRouter } from '../../modules/promotions/index.js'
 import { sitePublicRouter } from '../../modules/site/index.js'
 import { testimonialsPublicRouter } from '../../modules/testimonials/index.js'
+import { localesPublicRouter } from '../i18n/locales.routes.js'
+import { publicLocale } from '../i18n/public-locale.js'
 import { logger } from '../logger.js'
 import { rateLimit } from '../middleware/rate-limit.js'
 import type { RateLimiter } from '../rate-limit/rate-limiter.js'
@@ -23,7 +25,9 @@ export function createPublicRouter(limiter: RateLimiter, inquiriesRouter: Router
   const router = Router()
   router.use(rateLimit({ limiter, key: (req) => `public:${hashIp(getClientIp(req))}`, logger }))
   router.use(publicCache)
+  router.use(publicLocale)
   router.use(
+    localesPublicRouter,
     sitePublicRouter,
     outletsPublicRouter,
     catalogPublicRouter,

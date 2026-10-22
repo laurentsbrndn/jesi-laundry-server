@@ -6,22 +6,30 @@ import {
   updateTestimonialStatusBody,
 } from './testimonials.admin.schema.js'
 
-const valid = { customerName: ' Sari   Dewi ', rating: 5, content: 'Bersih dan wangi.' }
+const valid = {
+  customerName: ' Sari   Dewi ',
+  rating: 5,
+  translations: { id: { content: 'Bersih dan wangi.' } },
+}
 
 describe('testimonial bodies', () => {
   it('defaults to APPROVED and not featured, and normalizes text', () => {
     expect(createTestimonialBody.parse(valid)).toEqual({
       customerName: 'Sari Dewi',
       rating: 5,
-      content: 'Bersih dan wangi.',
+      translations: { id: { content: 'Bersih dan wangi.' } },
       isFeatured: false,
       status: 'APPROVED',
     })
   })
 
   it('accepts another initial status and keeps content line breaks', () => {
-    const parsed = createTestimonialBody.parse({ ...valid, status: 'PENDING', content: 'a\r\nb' })
-    expect(parsed).toMatchObject({ status: 'PENDING', content: 'a\nb' })
+    const parsed = createTestimonialBody.parse({
+      ...valid,
+      status: 'PENDING',
+      translations: { id: { content: 'a\r\nb' } },
+    })
+    expect(parsed).toMatchObject({ status: 'PENDING', translations: { id: { content: 'a\nb' } } })
   })
 
   it.each([
@@ -29,9 +37,17 @@ describe('testimonial bodies', () => {
     ['rating 6', { rating: 6 }],
     ['rating 4.5', { rating: 4.5 }],
     ['a one-letter name', { customerName: 'S' }],
-    ['empty content', { content: ' ' }],
-    ['1001-letter content', { content: 'x'.repeat(1001) }],
-    ['a 101-letter label', { customerLabel: 'x'.repeat(101) }],
+    ['empty content', { translations: { id: { content: ' ' } } }],
+    ['1001-letter content', { translations: { id: { content: 'x'.repeat(1001) } } }],
+    [
+      'a 101-letter label',
+      { translations: { id: { content: 'ok', customerLabel: 'x'.repeat(101) } } },
+    ],
+    ['no default language', { translations: { en: { content: 'Clean' } } }],
+    [
+      'an unsupported language',
+      { translations: { id: { content: 'ok' }, fr: { content: 'Propre' } } },
+    ],
     ['an unknown status', { status: 'DONE' }],
     ['a non-UUID service', { serviceId: 'abc' }],
     ['a non-UUID avatar', { avatarId: 'abc' }],
@@ -41,8 +57,16 @@ describe('testimonial bodies', () => {
 
   it('clears optional fields on update, and does not accept status there', () => {
     expect(
-      updateTestimonialBody.parse({ customerLabel: null, avatarId: '', serviceId: null }),
-    ).toEqual({ customerLabel: null, avatarId: null, serviceId: null })
+      updateTestimonialBody.parse({
+        translations: { en: { content: 'Clean', customerLabel: '' } },
+        avatarId: '',
+        serviceId: null,
+      }),
+    ).toEqual({
+      translations: { en: { content: 'Clean', customerLabel: null } },
+      avatarId: null,
+      serviceId: null,
+    })
     expect(updateTestimonialBody.safeParse({ status: 'APPROVED' }).success).toBe(false)
     expect(updateTestimonialBody.safeParse({}).success).toBe(false)
   })

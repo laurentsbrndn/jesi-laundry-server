@@ -1,15 +1,22 @@
+import { defaultTranslation, toTranslationMap } from '../../core/i18n/pick.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type { TestimonialAdminRow } from './testimonials.admin.repository.js'
+
+export interface TestimonialTextDto {
+  customerLabel: string | null
+  content: string
+}
 
 export interface TestimonialAdminDto {
   id: string
   customerName: string
-  customerLabel: string | null
   rating: number
-  content: string
+  /** Every language that has a translation, keyed by language code. */
+  translations: Record<string, TestimonialTextDto>
   avatarId: string | null
   avatar: MediaDto | null
   serviceId: string | null
+  /** `name` is in the default language. */
   service: { id: string; name: string; slug: string; isActive: boolean } | null
   status: string
   isFeatured: boolean
@@ -23,13 +30,23 @@ export function toTestimonialAdminDto(row: TestimonialAdminRow): TestimonialAdmi
   return {
     id: row.id,
     customerName: row.customerName,
-    customerLabel: row.customerLabel,
     rating: row.rating,
-    content: row.content,
+    translations: toTranslationMap(row.translations, (text) => ({
+      customerLabel: text.customerLabel,
+      content: text.content,
+    })),
     avatarId: row.avatarId,
     avatar: toNullableMediaDto(row.avatar),
     serviceId: row.serviceId,
-    service: row.service,
+    service:
+      row.service === null
+        ? null
+        : {
+            id: row.service.id,
+            name: defaultTranslation(row.service.translations)?.name ?? '',
+            slug: row.service.slug,
+            isActive: row.service.isActive,
+          },
     status: row.status,
     isFeatured: row.isFeatured,
     sortOrder: row.sortOrder,

@@ -1,13 +1,19 @@
+import { toTranslationMap } from '../../core/i18n/pick.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type { PromotionAdminRow, PromotionState } from './promotions.admin.repository.js'
 
-export interface PromotionAdminDto {
-  id: string
+export interface PromotionTextDto {
   title: string
-  slug: string
   description: string | null
   badgeText: string | null
   terms: string | null
+}
+
+export interface PromotionAdminDto {
+  id: string
+  slug: string
+  /** Every language that has a translation, keyed by language code. */
+  translations: Record<string, PromotionTextDto>
   imageId: string | null
   image: MediaDto | null
   /** ISO 8601 UTC. */
@@ -34,11 +40,13 @@ export function promotionState(
 export function toPromotionAdminDto(row: PromotionAdminRow, now: Date): PromotionAdminDto {
   return {
     id: row.id,
-    title: row.title,
     slug: row.slug,
-    description: row.description,
-    badgeText: row.badgeText,
-    terms: row.terms,
+    translations: toTranslationMap(row.translations, (text) => ({
+      title: text.title,
+      description: text.description,
+      badgeText: text.badgeText,
+      terms: text.terms,
+    })),
     imageId: row.imageId,
     image: toNullableMediaDto(row.image),
     startsAt: row.startsAt.toISOString(),

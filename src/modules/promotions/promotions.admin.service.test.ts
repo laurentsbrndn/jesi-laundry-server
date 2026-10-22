@@ -12,11 +12,16 @@ const uuid = (n: number) => `0192f3a4-5b6c-7d8e-9f01-${String(n).padStart(12, '0
 function promotion(overrides: Partial<PromotionAdminRow> = {}): PromotionAdminRow {
   return {
     id: uuid(1),
-    title: 'Diskon Akhir Tahun',
     slug: 'diskon-akhir-tahun',
-    description: null,
-    badgeText: null,
-    terms: null,
+    translations: [
+      {
+        locale: 'id',
+        title: 'Diskon Akhir Tahun',
+        description: null,
+        badgeText: null,
+        terms: null,
+      },
+    ],
     imageId: null,
     startsAt: new Date('2026-12-01T00:00:00.000Z'),
     endsAt: new Date('2026-12-31T00:00:00.000Z'),
@@ -42,12 +47,15 @@ function setup(rows: PromotionAdminRow[] = [promotion()], takenSlugs: string[] =
       ),
     ),
     nextSortOrder: vi.fn().mockResolvedValue(4),
-    create: vi.fn((data: Partial<PromotionAdminRow>) =>
-      Promise.resolve(promotion({ id: uuid(2), ...data })),
+    create: vi.fn((data: Pick<PromotionAdminRow, 'startsAt' | 'endsAt' | 'slug'>) =>
+      Promise.resolve(
+        promotion({ id: uuid(2), startsAt: data.startsAt, endsAt: data.endsAt, slug: data.slug }),
+      ),
     ),
-    update: vi.fn((id: string, data: Partial<PromotionAdminRow>) =>
+    update: vi.fn((id: string, data: Partial<PromotionAdminRow>, _translations?: unknown) =>
       Promise.resolve({ ...(byId.get(id) as PromotionAdminRow), ...data }),
     ),
+    deleteTranslation: vi.fn().mockResolvedValue(1),
     delete: vi.fn().mockResolvedValue(undefined),
     findExistingIds: vi.fn((ids: readonly string[]) =>
       Promise.resolve(ids.filter((id) => byId.has(id))),
@@ -68,7 +76,7 @@ function setup(rows: PromotionAdminRow[] = [promotion()], takenSlugs: string[] =
 }
 
 const input = {
-  title: 'Promo Baru',
+  translations: { id: { title: 'Promo Baru' } },
   startsAt: new Date('2026-12-10T00:00:00.000Z'),
   endsAt: new Date('2026-12-20T00:00:00.000Z'),
   isActive: true,
@@ -88,7 +96,8 @@ describe('create', () => {
     expect(result.warnings).toEqual([])
     const entry = record.mock.calls[0]?.[0] as { metadata: unknown }
     expect(entry.metadata).toEqual({
-      fields: ['title', 'startsAt', 'endsAt', 'isActive', 'imageId'],
+      fields: ['translations', 'startsAt', 'endsAt', 'isActive', 'imageId'],
+      locales: ['id'],
     })
   })
 
@@ -108,9 +117,9 @@ describe('create', () => {
   it('rejects a title with no letters or digits', async () => {
     const { subject } = setup()
 
-    await expect(subject.create(ACTOR, { ...input, title: '!!!' })).rejects.toBeInstanceOf(
-      ValidationError,
-    )
+    await expect(
+      subject.create(ACTOR, { ...input, translations: { id: { title: '!!!' } } }),
+    ).rejects.toBeInstanceOf(ValidationError)
   })
 
   it('warns when the promotion has already ended, and still saves it', async () => {
@@ -152,25 +161,56 @@ describe('update', () => {
   it("answers 404, and 409 for another promotion's slug but not its own", async () => {
     const { subject } = setup([promotion(), promotion({ id: uuid(3), slug: 'lain' })])
 
-    await expect(subject.update(ACTOR, uuid(99), { title: 'Baru' })).rejects.toBeInstanceOf(
+    await expect(subject.update(ACTOR, uuid(99), { isActive: false })).rejects.toBeInstanceOf(
       NotFoundError,
     )
     await expect(subject.update(ACTOR, uuid(1), { slug: 'lain' })).rejects.toBeInstanceOf(
       ConflictError,
     )
     await expect(
-      subject.update(ACTOR, uuid(1), { slug: 'diskon-akhir-tahun', title: 'Baru' }),
+      subject.update(ACTOR, uuid(1), { slug: 'diskon-akhir-tahun', isActive: false }),
     ).resolves.toBeDefined()
   })
 
   it('audits changed field names only', async () => {
     const { subject, record } = setup()
 
-    await subject.update(ACTOR, uuid(1), { title: 'Judul rahasia', badgeText: '50%' })
+    await subject.update(ACTOR, uuid(1), {
+      isActive: false,
+      translations: { en: { title: 'Judul rahasia', badgeText: '50%' } },
+    })
 
     const entry = record.mock.calls[0]?.[0] as { metadata: unknown }
-    expect(entry.metadata).toEqual({ fields: ['title', 'badgeText'] })
+    expect(entry.metadata).toEqual({ fields: ['isActive'], locales: ['en'] })
     expect(JSON.stringify(record.mock.calls)).not.toContain('rahasia')
+  })
+})
+
+describe('translations', () => {
+  it('passes the translations to the repository together with the changes', async () => {
+    const { subject, repository } = setup()
+    const translations = { en: { title: 'Year-end discount' } }
+
+    await subject.update(ACTOR, uuid(1), { translations })
+
+    expect(repository.update).toHaveBeenCalledWith(uuid(1), {}, translations, TX)
+  })
+
+  it('removes one language, but never the default one, and answers 404 when absent', async () => {
+    const { subject, repository } = setup()
+
+    await subject.removeTranslation(ACTOR, uuid(1), 'en')
+    expect(repository.deleteTranslation).toHaveBeenCalledWith(uuid(1), 'en', TX)
+    await expect(subject.removeTranslation(ACTOR, uuid(1), 'id')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    await expect(subject.removeTranslation(ACTOR, uuid(99), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+    repository.deleteTranslation.mockResolvedValueOnce(0)
+    await expect(subject.removeTranslation(ACTOR, uuid(1), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
   })
 })
 

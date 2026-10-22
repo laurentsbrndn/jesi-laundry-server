@@ -1,3 +1,4 @@
+import { defaultTranslation } from '../../core/i18n/pick.js'
 import type { InquiryAdminRow } from './inquiries.admin.repository.js'
 
 export interface InquiryAdminDto {
@@ -34,7 +35,14 @@ export function toInquiryAdminDto(row: InquiryAdminRow): InquiryAdminDto {
     message: row.message,
     pickupAddress: row.pickupAddress,
     preferredPickupAt: row.preferredPickupAt?.toISOString() ?? null,
-    service: row.service,
+    service:
+      row.service === null
+        ? null
+        : {
+            id: row.service.id,
+            name: defaultTranslation(row.service.translations)?.name ?? '',
+            slug: row.service.slug,
+          },
     outlet: row.outlet,
     adminNote: row.adminNote,
     handledBy: row.handledBy,

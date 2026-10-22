@@ -1,3 +1,4 @@
+import { createTranslationPicker } from '../../core/i18n/pick.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type { PromotionRow } from './promotions.repository.js'
 
@@ -11,17 +12,22 @@ export interface PromotionDto {
   startsAt: string
   endsAt: string
   image: MediaDto | null
+  /** True when the text is in the default language because the requested one is missing. */
+  fallback: boolean
 }
 
-export function toPromotionDto(row: PromotionRow): PromotionDto {
+export function toPromotionDto(row: PromotionRow, locale: string): PromotionDto {
+  const picker = createTranslationPicker(locale)
+  const text = picker.pick(row.translations)
   return {
-    title: row.title,
+    title: text.title,
     slug: row.slug,
-    description: row.description,
-    badgeText: row.badgeText,
-    terms: row.terms,
+    description: text.description,
+    badgeText: text.badgeText,
+    terms: text.terms,
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt.toISOString(),
     image: toNullableMediaDto(row.image),
+    fallback: picker.fellBack,
   }
 }

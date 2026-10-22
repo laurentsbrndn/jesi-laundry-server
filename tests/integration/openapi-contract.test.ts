@@ -32,7 +32,13 @@ import { createMaintenanceService } from '../../src/modules/maintenance/maintena
 import { outletDetailSchema, outletSchema } from '../../src/modules/outlets/outlets.openapi.js'
 import { promotionSchema } from '../../src/modules/promotions/promotions.openapi.js'
 import { testimonialSchema } from '../../src/modules/testimonials/testimonials.openapi.js'
-import { dataOf, errorResponseBody, pagedOf } from '../../src/openapi/common.js'
+import { localesSchema } from '../../src/core/i18n/locales.openapi.js'
+import {
+  dataOf,
+  errorResponseBody,
+  localizedDataOf,
+  localizedPagedOf,
+} from '../../src/openapi/common.js'
 import { siteBundleSchema } from '../../src/openapi/site.js'
 import { createTestApp } from '../helpers/app.js'
 import { ALLOWED_ORIGIN, PASSWORD, createAdmin, login } from '../helpers/admin.js'
@@ -106,6 +112,7 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       legalName: 'PT Jesi Laundry',
       tagline: 'Bersih, wangi, tepat waktu',
       about: 'Laundry keluarga.',
+      moreTexts: { en: { tagline: 'Clean, fresh, on time', about: 'A family laundry.' } },
       phone: '+62215550123',
       email: 'halo@jesi.id',
       foundedYear: 2020,
@@ -138,7 +145,11 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
     await createOutlet(prisma, { name: 'Jesi Cabang', slug: 'cabang', sortOrder: 2 })
 
     const serviceImage = await createMedia(prisma)
-    const category = await createCategory(prisma, { name: 'Kiloan', slug: 'kiloan' })
+    const category = await createCategory(prisma, {
+      name: 'Kiloan',
+      slug: 'kiloan',
+      moreTexts: { en: { name: 'By the Kilo' } },
+    })
     const service = await createService(
       prisma,
       category.id,
@@ -148,34 +159,46 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
         isFeatured: true,
         description: 'Cuci dan setrika',
         imageId: serviceImage.id,
+        moreTexts: { en: { name: 'Wash and Iron', summary: 'Washed and ironed' } },
       },
       [
-        { label: 'Reguler', price: 6000 },
+        { label: 'Reguler', price: 6000, moreTexts: { en: { label: 'Regular' } } },
         { label: 'Express', price: 9000, unit: 'KG' },
       ],
     )
     await prisma.servicePrice.updateMany({
-      where: { serviceId: service.id, label: 'Reguler' },
-      data: { isStartingPrice: true, minQuantity: 3, turnaroundHours: 48, note: 'Minimal 3 kg' },
+      where: { serviceId: service.id, translations: { some: { label: 'Reguler' } } },
+      data: { isStartingPrice: true, minQuantity: 3, turnaroundHours: 48 },
+    })
+    await prisma.servicePriceTranslation.updateMany({
+      where: { label: 'Reguler' },
+      data: { note: 'Minimal 3 kg' },
     })
 
     const avatar = await createMedia(prisma)
     const testimonial = await createTestimonial(prisma, { isFeatured: true, serviceId: service.id })
     await prisma.testimonial.update({
       where: { id: testimonial.id },
-      data: { avatarId: avatar.id, customerLabel: 'Pelanggan setia' },
+      data: { avatarId: avatar.id },
+    })
+    await prisma.testimonialTranslation.updateMany({
+      where: { testimonialId: testimonial.id },
+      data: { customerLabel: 'Pelanggan setia' },
     })
     await createGalleryItem(prisma, (await createMedia(prisma)).id, { caption: 'Mesin cuci' })
     await createFaq(prisma)
-    const promo = await createPromotion(prisma, { title: 'Diskon', slug: 'diskon' })
+    const promo = await createPromotion(prisma, {
+      title: 'Diskon',
+      slug: 'diskon',
+      moreTexts: { en: { title: 'Discount' } },
+    })
     await prisma.promotion.update({
       where: { id: promo.id },
-      data: {
-        description: 'Diskon 20%',
-        badgeText: '20%',
-        terms: 'S&K berlaku',
-        imageId: (await createMedia(prisma)).id,
-      },
+      data: { imageId: (await createMedia(prisma)).id },
+    })
+    await prisma.promotionTranslation.updateMany({
+      where: { promotionId: promo.id, locale: 'id' },
+      data: { description: 'Diskon 20%', badgeText: '20%', terms: 'S&K berlaku' },
     })
   }
 
@@ -197,7 +220,7 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       const structured = await request(app).get('/api/v1/site/structured-data')
 
       expect(site.status).toBe(200)
-      const bundle = parse(dataOf(siteBundleSchema), site.body).data
+      const bundle = parse(localizedDataOf(siteBundleSchema), site.body).data
       expect(bundle.primaryOutlet?.slug).toBe('pusat')
       expect(bundle.featuredServices).toHaveLength(1)
       expect(bundle.featuredTestimonials).toHaveLength(1)
@@ -208,7 +231,7 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       ).not.toBeNull()
       expect(structured.status).toBe(200)
       expect(
-        parse(dataOf(z.record(z.string(), z.unknown())), structured.body).data['@type'],
+        parse(localizedDataOf(z.record(z.string(), z.unknown())), structured.body).data['@type'],
       ).toBeDefined()
     })
 
@@ -219,8 +242,8 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       const list = await request(app).get('/api/v1/outlets')
       const detail = await request(app).get('/api/v1/outlets/pusat')
 
-      expect(parse(dataOf(z.array(outletSchema)), list.body).data).toHaveLength(2)
-      const outlet = parse(dataOf(outletDetailSchema), detail.body).data
+      expect(parse(localizedDataOf(z.array(outletSchema)), list.body).data).toHaveLength(2)
+      const outlet = parse(localizedDataOf(outletDetailSchema), detail.body).data
       expect(outlet.serviceAreas).toHaveLength(1)
       expect(outlet.operatingHours.length).toBeGreaterThan(0)
     })
@@ -234,11 +257,18 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       const detail = await request(app).get('/api/v1/services/cuci-setrika')
 
       expect(
-        parse(dataOf(z.array(categorySchema)), categories.body).data[0]?.services,
+        parse(localizedDataOf(z.array(categorySchema)), categories.body).data[0]?.services,
       ).toHaveLength(1)
-      const page = parse(pagedOf(serviceSchema), services.body)
-      expect(page.meta).toEqual({ page: 1, pageSize: 20, total: 1, totalPages: 1 })
-      const service = parse(dataOf(serviceDetailSchema), detail.body).data
+      const page = parse(localizedPagedOf(serviceSchema), services.body)
+      expect(page.meta).toEqual({
+        page: 1,
+        pageSize: 20,
+        total: 1,
+        totalPages: 1,
+        locale: 'id',
+        fallback: false,
+      })
+      const service = parse(localizedDataOf(serviceDetailSchema), detail.body).data
       expect(service.prices.map((price) => price.label)).toEqual(['Reguler', 'Express'])
       expect(service.prices[0]).toMatchObject({
         isStartingPrice: true,
@@ -256,15 +286,48 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       const faqs = await request(app).get('/api/v1/faqs')
       const promotions = await request(app).get('/api/v1/promotions')
 
-      expect(parse(pagedOf(testimonialSchema), testimonials.body).data[0]?.service).toMatchObject({
+      expect(
+        parse(localizedPagedOf(testimonialSchema), testimonials.body).data[0]?.service,
+      ).toMatchObject({
         slug: 'cuci-setrika',
       })
-      expect(parse(pagedOf(galleryItemSchema), gallery.body).data).toHaveLength(1)
-      expect(parse(dataOf(z.array(faqSchema)), faqs.body).data).toHaveLength(1)
-      expect(parse(dataOf(z.array(promotionSchema)), promotions.body).data[0]).toMatchObject({
+      expect(parse(localizedPagedOf(galleryItemSchema), gallery.body).data).toHaveLength(1)
+      expect(parse(localizedDataOf(z.array(faqSchema)), faqs.body).data).toHaveLength(1)
+      expect(
+        parse(localizedDataOf(z.array(promotionSchema)), promotions.body).data[0],
+      ).toMatchObject({
         slug: 'diskon',
         badgeText: '20%',
       })
+    })
+
+    it('answers the same schemas in English with ?lang=en, and GET /locales', async () => {
+      await seedPublicData()
+      const app = buildApp()
+
+      const site = await request(app).get('/api/v1/site?lang=en')
+      const services = await request(app).get('/api/v1/services?lang=en')
+      const detail = await request(app).get('/api/v1/services/cuci-setrika?lang=en')
+      const locales = await request(app).get('/api/v1/locales')
+      const rejected = await request(app).get('/api/v1/services?lang=fr')
+
+      expect(parse(localizedDataOf(siteBundleSchema), site.body).meta.locale).toBe('en')
+      expect(parse(localizedPagedOf(serviceSchema), services.body).data[0]?.name).toBe(
+        'Wash and Iron',
+      )
+      const service = parse(localizedDataOf(serviceDetailSchema), detail.body).data
+      expect(service.prices.map((price) => price.label)).toEqual(['Regular', 'Express'])
+      expect(service.fallback).toBe(true)
+      const list = parse(dataOf(localesSchema), locales.body).data
+      expect(list).toEqual({
+        default: 'id',
+        supported: [
+          { code: 'id', name: 'Bahasa Indonesia' },
+          { code: 'en', name: 'English' },
+        ],
+      })
+      expect(rejected.status).toBe(400)
+      expect(parse(errorResponseBody, rejected.body).error.code).toBe('VALIDATION_ERROR')
     })
 
     it('POST /inquiries', async () => {

@@ -1,13 +1,21 @@
+import { toTranslationMap } from '../../core/i18n/pick.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type { BusinessProfileAdminRow } from './business-profile.admin.repository.js'
+
+export interface ProfileTextDto {
+  tagline: string | null
+  about: string | null
+  whatsappGreeting: string | null
+  metaTitle: string | null
+  metaDescription: string | null
+}
 
 export interface BusinessProfileAdminDto {
   name: string
   legalName: string | null
-  tagline: string | null
-  about: string | null
+  /** Every language that has a translation, keyed by language code. */
+  translations: Record<string, ProfileTextDto>
   whatsappNumber: string
-  whatsappGreeting: string | null
   phone: string | null
   email: string | null
   instagramUrl: string | null
@@ -16,8 +24,6 @@ export interface BusinessProfileAdminDto {
   googleBusinessUrl: string | null
   foundedYear: number | null
   timezone: string
-  metaTitle: string | null
-  metaDescription: string | null
   logoId: string | null
   ogImageId: string | null
   logo: MediaDto | null
@@ -30,10 +36,14 @@ export function toBusinessProfileAdminDto(row: BusinessProfileAdminRow): Busines
   return {
     name: row.name,
     legalName: row.legalName,
-    tagline: row.tagline,
-    about: row.about,
+    translations: toTranslationMap(row.translations, (text) => ({
+      tagline: text.tagline,
+      about: text.about,
+      whatsappGreeting: text.whatsappGreeting,
+      metaTitle: text.metaTitle,
+      metaDescription: text.metaDescription,
+    })),
     whatsappNumber: row.whatsappNumber,
-    whatsappGreeting: row.whatsappGreeting,
     phone: row.phone,
     email: row.email,
     instagramUrl: row.instagramUrl,
@@ -42,8 +52,6 @@ export function toBusinessProfileAdminDto(row: BusinessProfileAdminRow): Busines
     googleBusinessUrl: row.googleBusinessUrl,
     foundedYear: row.foundedYear,
     timezone: row.timezone,
-    metaTitle: row.metaTitle,
-    metaDescription: row.metaDescription,
     logoId: row.logoId,
     ogImageId: row.ogImageId,
     logo: toNullableMediaDto(row.logo),

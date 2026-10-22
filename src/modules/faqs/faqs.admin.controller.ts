@@ -3,13 +3,20 @@ import { getActor } from '../../core/auth/actor.js'
 import { created, noContent, ok, paginated } from '../../core/http/response.js'
 import { validate } from '../../core/middleware/validate.js'
 import { reorderBody } from '../../core/utils/reorder.js'
-import { createFaqBody, idParams, listFaqsQuery, updateFaqBody } from './faqs.admin.schema.js'
+import {
+  createFaqBody,
+  idParams,
+  listFaqsQuery,
+  translationParams,
+  updateFaqBody,
+} from './faqs.admin.schema.js'
 import type { FaqsAdminService } from './faqs.admin.service.js'
 
 export const validateList = validate({ query: listFaqsQuery })
 export const validateId = validate({ params: idParams })
 export const validateCreate = validate({ body: createFaqBody })
 export const validateUpdate = validate({ params: idParams, body: updateFaqBody })
+export const validateTranslation = validate({ params: translationParams })
 export const validateReorder = validate({ body: reorderBody })
 
 export function createFaqsAdminController(service: FaqsAdminService) {
@@ -31,6 +38,11 @@ export function createFaqsAdminController(service: FaqsAdminService) {
     },
     remove: async (req: Request, res: Response): Promise<void> => {
       await service.remove(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removeTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorder: async (req: Request, res: Response): Promise<void> => {

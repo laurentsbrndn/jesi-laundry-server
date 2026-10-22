@@ -1,0 +1,18 @@
+/// Visitor-facing text of a promotion in one language.
+model PromotionTranslation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  promotionId String   @map("promotion_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale      String   @db.VarChar(12)
+  title       String   @db.VarChar(120)
+  description String?  @db.Text
+  badgeText   String?  @map("badge_text") @db.VarChar(40)
+  terms       String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, locale])
+  @@map("promotion_translations")
+}

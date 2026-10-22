@@ -1,3 +1,4 @@
+import { createTranslationPicker } from '../../core/i18n/pick.js'
 import { whatsappUrl } from '../../core/utils/whatsapp-url.js'
 import { toNullableMediaDto, type MediaDto } from '../media/index.js'
 import type { BusinessProfileRow } from './business-profile.repository.js'
@@ -22,18 +23,22 @@ export interface BusinessProfileDto {
   seo: { title: string | null; description: string | null }
   logo: MediaDto | null
   ogImage: MediaDto | null
+  /** True when the texts are in the default language because the requested one is missing. */
+  fallback: boolean
 }
 
-export function toBusinessProfileDto(row: BusinessProfileRow): BusinessProfileDto {
+export function toBusinessProfileDto(row: BusinessProfileRow, locale: string): BusinessProfileDto {
+  const picker = createTranslationPicker(locale)
+  const text = picker.pick(row.translations)
   return {
     name: row.name,
     legalName: row.legalName,
-    tagline: row.tagline,
-    about: row.about,
+    tagline: text.tagline,
+    about: text.about,
     phone: row.phone,
     email: row.email,
     whatsappNumber: row.whatsappNumber,
-    whatsappUrl: whatsappUrl(row.whatsappNumber, row.whatsappGreeting),
+    whatsappUrl: whatsappUrl(row.whatsappNumber, text.whatsappGreeting),
     social: {
       instagramUrl: row.instagramUrl,
       tiktokUrl: row.tiktokUrl,
@@ -42,8 +47,9 @@ export function toBusinessProfileDto(row: BusinessProfileRow): BusinessProfileDt
     },
     foundedYear: row.foundedYear,
     timezone: row.timezone,
-    seo: { title: row.metaTitle, description: row.metaDescription },
+    seo: { title: text.metaTitle, description: text.metaDescription },
     logo: toNullableMediaDto(row.logo),
     ogImage: toNullableMediaDto(row.ogImage),
+    fallback: picker.fellBack,
   }
 }

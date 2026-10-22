@@ -1,22 +1,33 @@
+import { translationFilter } from '../../core/i18n/pick.js'
 import type { PrismaClient } from '../../generated/prisma/client.js'
 import { mediaSelect } from '../media/index.js'
 
 type TestimonialsClient = Pick<PrismaClient, 'testimonial'>
 
-const testimonialSelect = {
-  id: true,
-  customerName: true,
-  customerLabel: true,
-  rating: true,
-  content: true,
-  avatar: { select: mediaSelect },
-  service: { select: { name: true, slug: true, isActive: true } },
-} as const
+const testimonialSelect = (locale: string) =>
+  ({
+    id: true,
+    customerName: true,
+    rating: true,
+    avatar: { select: mediaSelect },
+    translations: {
+      where: translationFilter(locale),
+      select: { locale: true, customerLabel: true, content: true },
+    },
+    service: {
+      select: {
+        slug: true,
+        isActive: true,
+        translations: { where: translationFilter(locale), select: { locale: true, name: true } },
+      },
+    },
+  }) as const
 
 export interface TestimonialFilter {
   featured?: boolean
   skip: number
   take: number
+  locale: string
 }
 
 export function createTestimonialsRepository(client: TestimonialsClient) {
@@ -32,19 +43,19 @@ export function createTestimonialsRepository(client: TestimonialsClient) {
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
           skip: filter.skip,
           take: filter.take,
-          select: testimonialSelect,
+          select: testimonialSelect(filter.locale),
         }),
         client.testimonial.count({ where }),
       ])
       return { items, total }
     },
 
-    findFeaturedApproved(limit: number) {
+    findFeaturedApproved(limit: number, locale: string) {
       return client.testimonial.findMany({
         where: { status: 'APPROVED', isFeatured: true },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
         take: limit,
-        select: testimonialSelect,
+        select: testimonialSelect(locale),
       })
     },
   }

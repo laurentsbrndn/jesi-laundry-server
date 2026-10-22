@@ -1,12 +1,13 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { definedFields } from '../../core/utils/object.js'
 import { mediaSelect } from '../media/index.js'
 
-type GalleryDb = Pick<DbTransaction, 'galleryItem'>
+type GalleryDb = Pick<DbTransaction, 'galleryItem' | 'galleryItemTranslation'>
 
 const itemSelect = {
   id: true,
   mediaId: true,
-  caption: true,
+  translations: { select: { locale: true, caption: true } },
   isPublished: true,
   sortOrder: true,
   createdAt: true,
@@ -14,14 +15,18 @@ const itemSelect = {
   media: { select: mediaSelect },
 } as const
 
-export interface GalleryItemData {
-  mediaId: string
-  caption?: string | null
-  isPublished: boolean
-  sortOrder: number
+export interface GalleryText {
+  caption?: string | null | undefined
 }
 
-export type GalleryItemChanges = Partial<Pick<GalleryItemData, 'caption' | 'isPublished'>>
+export interface GalleryItemData {
+  mediaId: string
+  isPublished: boolean
+  sortOrder: number
+  translations: Record<string, GalleryText>
+}
+
+export type GalleryItemChanges = Partial<{ isPublished: boolean }>
 
 export function createGalleryAdminRepository(client: GalleryDb) {
   return {
@@ -56,12 +61,50 @@ export function createGalleryAdminRepository(client: GalleryDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    create(data: GalleryItemData, tx: GalleryDb) {
-      return tx.galleryItem.create({ data, select: itemSelect })
+    create({ translations, ...data }: GalleryItemData, tx: GalleryDb) {
+      return tx.galleryItem.create({
+        data: {
+          ...data,
+          translations: {
+            create: Object.entries(translations).map(([locale, text]) => ({
+              locale,
+              ...definedFields({ caption: text.caption }),
+            })),
+          },
+        },
+        select: itemSelect,
+      })
     },
 
-    update(id: string, data: GalleryItemChanges, tx: GalleryDb) {
-      return tx.galleryItem.update({ where: { id }, data, select: itemSelect })
+    update(
+      id: string,
+      data: GalleryItemChanges,
+      translations: Record<string, GalleryText> | undefined,
+      tx: GalleryDb,
+    ) {
+      return tx.galleryItem.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { galleryItemId_locale: { galleryItemId: id, locale } },
+                create: { locale, ...definedFields({ caption: text.caption }) },
+                update: definedFields({ caption: text.caption }),
+              })),
+            },
+          }),
+        },
+        select: itemSelect,
+      })
+    },
+
+    async deleteTranslation(id: string, locale: string, tx: GalleryDb): Promise<number> {
+      const result = await tx.galleryItemTranslation.deleteMany({
+        where: { galleryItemId: id, locale },
+      })
+      return result.count
     },
 
     async delete(id: string, tx: GalleryDb): Promise<void> {

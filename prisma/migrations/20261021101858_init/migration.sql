@@ -1,3 +1,6 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "public";
+
 -- CreateEnum
 CREATE TYPE "AdminRole" AS ENUM ('OWNER', 'EDITOR');
 
@@ -85,14 +88,27 @@ CREATE TABLE "audit_logs" (
 );
 
 -- CreateTable
+CREATE TABLE "business_profile_translations" (
+    "id" UUID NOT NULL,
+    "profile_id" INTEGER NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "tagline" VARCHAR(160),
+    "about" TEXT,
+    "whatsapp_greeting" VARCHAR(300),
+    "meta_title" VARCHAR(70),
+    "meta_description" VARCHAR(160),
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "business_profile_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "business_profile" (
     "id" INTEGER NOT NULL DEFAULT 1,
     "name" VARCHAR(100) NOT NULL,
     "legal_name" VARCHAR(150),
-    "tagline" VARCHAR(160),
-    "about" TEXT,
     "whatsapp_number" VARCHAR(20) NOT NULL,
-    "whatsapp_greeting" VARCHAR(300),
     "phone" VARCHAR(20),
     "email" VARCHAR(254),
     "instagram_url" VARCHAR(255),
@@ -101,8 +117,6 @@ CREATE TABLE "business_profile" (
     "google_business_url" VARCHAR(500),
     "founded_year" SMALLINT,
     "timezone" VARCHAR(50) NOT NULL DEFAULT 'Asia/Jakarta',
-    "meta_title" VARCHAR(70),
-    "meta_description" VARCHAR(160),
     "logo_id" UUID,
     "og_image_id" UUID,
     "updated_at" TIMESTAMPTZ(6) NOT NULL,
@@ -111,10 +125,21 @@ CREATE TABLE "business_profile" (
 );
 
 -- CreateTable
-CREATE TABLE "faqs" (
+CREATE TABLE "faq_translations" (
     "id" UUID NOT NULL,
+    "faq_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
     "question" VARCHAR(300) NOT NULL,
     "answer" TEXT NOT NULL,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "faq_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "faqs" (
+    "id" UUID NOT NULL,
     "is_published" BOOLEAN NOT NULL DEFAULT true,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -124,10 +149,21 @@ CREATE TABLE "faqs" (
 );
 
 -- CreateTable
+CREATE TABLE "gallery_item_translations" (
+    "id" UUID NOT NULL,
+    "gallery_item_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "caption" VARCHAR(200),
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "gallery_item_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "gallery_items" (
     "id" UUID NOT NULL,
     "media_id" UUID NOT NULL,
-    "caption" VARCHAR(200),
     "is_published" BOOLEAN NOT NULL DEFAULT true,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -220,13 +256,24 @@ CREATE TABLE "outlets" (
 );
 
 -- CreateTable
-CREATE TABLE "promotions" (
+CREATE TABLE "promotion_translations" (
     "id" UUID NOT NULL,
+    "promotion_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
     "title" VARCHAR(120) NOT NULL,
-    "slug" VARCHAR(140) NOT NULL,
     "description" TEXT,
     "badge_text" VARCHAR(40),
     "terms" TEXT,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "promotion_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "promotions" (
+    "id" UUID NOT NULL,
+    "slug" VARCHAR(140) NOT NULL,
     "image_id" UUID,
     "starts_at" TIMESTAMPTZ(6) NOT NULL,
     "ends_at" TIMESTAMPTZ(6) NOT NULL,
@@ -236,6 +283,15 @@ CREATE TABLE "promotions" (
     "updated_at" TIMESTAMPTZ(6) NOT NULL,
 
     CONSTRAINT "promotions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "rate_limit_counters" (
+    "key" VARCHAR(200) NOT NULL,
+    "count" INTEGER NOT NULL,
+    "expires_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "rate_limit_counters_pkey" PRIMARY KEY ("key")
 );
 
 -- CreateTable
@@ -254,11 +310,22 @@ CREATE TABLE "service_areas" (
 );
 
 -- CreateTable
+CREATE TABLE "service_category_translations" (
+    "id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "name" VARCHAR(100) NOT NULL,
+    "description" VARCHAR(500),
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "service_category_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "service_categories" (
     "id" UUID NOT NULL,
-    "name" VARCHAR(100) NOT NULL,
     "slug" VARCHAR(120) NOT NULL,
-    "description" VARCHAR(500),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -268,16 +335,27 @@ CREATE TABLE "service_categories" (
 );
 
 -- CreateTable
+CREATE TABLE "service_price_translations" (
+    "id" UUID NOT NULL,
+    "service_price_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "label" VARCHAR(100) NOT NULL,
+    "note" VARCHAR(200),
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "service_price_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "service_prices" (
     "id" UUID NOT NULL,
     "service_id" UUID NOT NULL,
-    "label" VARCHAR(100) NOT NULL,
     "unit" "PriceUnit" NOT NULL,
     "price" INTEGER NOT NULL,
     "is_starting_price" BOOLEAN NOT NULL DEFAULT false,
     "min_quantity" DOUBLE PRECISION,
     "turnaround_hours" SMALLINT,
-    "note" VARCHAR(200),
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "sort_order" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -287,13 +365,24 @@ CREATE TABLE "service_prices" (
 );
 
 -- CreateTable
+CREATE TABLE "service_translations" (
+    "id" UUID NOT NULL,
+    "service_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "name" VARCHAR(100) NOT NULL,
+    "summary" VARCHAR(200) NOT NULL,
+    "description" TEXT,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "service_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "services" (
     "id" UUID NOT NULL,
     "category_id" UUID NOT NULL,
-    "name" VARCHAR(100) NOT NULL,
     "slug" VARCHAR(120) NOT NULL,
-    "summary" VARCHAR(200) NOT NULL,
-    "description" TEXT,
     "image_id" UUID,
     "is_featured" BOOLEAN NOT NULL DEFAULT false,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
@@ -305,12 +394,23 @@ CREATE TABLE "services" (
 );
 
 -- CreateTable
+CREATE TABLE "testimonial_translations" (
+    "id" UUID NOT NULL,
+    "testimonial_id" UUID NOT NULL,
+    "locale" VARCHAR(12) NOT NULL,
+    "customer_label" VARCHAR(100),
+    "content" VARCHAR(1000) NOT NULL,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "testimonial_translations_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "testimonials" (
     "id" UUID NOT NULL,
     "customer_name" VARCHAR(100) NOT NULL,
-    "customer_label" VARCHAR(100),
     "rating" SMALLINT NOT NULL,
-    "content" VARCHAR(1000) NOT NULL,
     "avatar_id" UUID,
     "service_id" UUID,
     "status" "TestimonialStatus" NOT NULL DEFAULT 'PENDING',
@@ -320,15 +420,6 @@ CREATE TABLE "testimonials" (
     "updated_at" TIMESTAMPTZ(6) NOT NULL,
 
     CONSTRAINT "testimonials_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "rate_limit_counters" (
-    "key" VARCHAR(200) NOT NULL,
-    "count" INTEGER NOT NULL,
-    "expires_at" TIMESTAMPTZ(6) NOT NULL,
-
-    CONSTRAINT "rate_limit_counters_pkey" PRIMARY KEY ("key")
 );
 
 -- CreateIndex
@@ -365,13 +456,22 @@ CREATE INDEX "audit_logs_entity_type_entity_id_idx" ON "audit_logs"("entity_type
 CREATE INDEX "audit_logs_created_at_idx" ON "audit_logs"("created_at");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "business_profile_translations_profile_id_locale_key" ON "business_profile_translations"("profile_id", "locale");
+
+-- CreateIndex
 CREATE INDEX "business_profile_logo_id_idx" ON "business_profile"("logo_id");
 
 -- CreateIndex
 CREATE INDEX "business_profile_og_image_id_idx" ON "business_profile"("og_image_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "faq_translations_faq_id_locale_key" ON "faq_translations"("faq_id", "locale");
+
+-- CreateIndex
 CREATE INDEX "faqs_is_published_sort_order_idx" ON "faqs"("is_published", "sort_order");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "gallery_item_translations_gallery_item_id_locale_key" ON "gallery_item_translations"("gallery_item_id", "locale");
 
 -- CreateIndex
 CREATE INDEX "gallery_items_is_published_sort_order_idx" ON "gallery_items"("is_published", "sort_order");
@@ -416,6 +516,9 @@ CREATE INDEX "outlets_is_active_sort_order_idx" ON "outlets"("is_active", "sort_
 CREATE INDEX "outlets_photo_id_idx" ON "outlets"("photo_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "promotion_translations_promotion_id_locale_key" ON "promotion_translations"("promotion_id", "locale");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "promotions_slug_key" ON "promotions"("slug");
 
 -- CreateIndex
@@ -425,10 +528,16 @@ CREATE INDEX "promotions_is_active_starts_at_ends_at_idx" ON "promotions"("is_ac
 CREATE INDEX "promotions_image_id_idx" ON "promotions"("image_id");
 
 -- CreateIndex
+CREATE INDEX "rate_limit_counters_expires_at_idx" ON "rate_limit_counters"("expires_at");
+
+-- CreateIndex
 CREATE INDEX "service_areas_outlet_id_is_active_sort_order_idx" ON "service_areas"("outlet_id", "is_active", "sort_order");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "service_areas_outlet_id_name_key" ON "service_areas"("outlet_id", "name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "service_category_translations_category_id_locale_key" ON "service_category_translations"("category_id", "locale");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "service_categories_slug_key" ON "service_categories"("slug");
@@ -437,7 +546,13 @@ CREATE UNIQUE INDEX "service_categories_slug_key" ON "service_categories"("slug"
 CREATE INDEX "service_categories_is_active_sort_order_idx" ON "service_categories"("is_active", "sort_order");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "service_price_translations_service_price_id_locale_key" ON "service_price_translations"("service_price_id", "locale");
+
+-- CreateIndex
 CREATE INDEX "service_prices_service_id_is_active_sort_order_idx" ON "service_prices"("service_id", "is_active", "sort_order");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "service_translations_service_id_locale_key" ON "service_translations"("service_id", "locale");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "services_slug_key" ON "services"("slug");
@@ -452,6 +567,9 @@ CREATE INDEX "services_is_featured_is_active_idx" ON "services"("is_featured", "
 CREATE INDEX "services_image_id_idx" ON "services"("image_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "testimonial_translations_testimonial_id_locale_key" ON "testimonial_translations"("testimonial_id", "locale");
+
+-- CreateIndex
 CREATE INDEX "testimonials_status_is_featured_sort_order_idx" ON "testimonials"("status", "is_featured", "sort_order");
 
 -- CreateIndex
@@ -459,9 +577,6 @@ CREATE INDEX "testimonials_avatar_id_idx" ON "testimonials"("avatar_id");
 
 -- CreateIndex
 CREATE INDEX "testimonials_service_id_idx" ON "testimonials"("service_id");
-
--- CreateIndex
-CREATE INDEX "rate_limit_counters_expires_at_idx" ON "rate_limit_counters"("expires_at");
 
 -- AddForeignKey
 ALTER TABLE "admin_sessions" ADD CONSTRAINT "admin_sessions_admin_user_id_fkey" FOREIGN KEY ("admin_user_id") REFERENCES "admin_users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -476,10 +591,19 @@ ALTER TABLE "articles" ADD CONSTRAINT "articles_author_id_fkey" FOREIGN KEY ("au
 ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_admin_user_id_fkey" FOREIGN KEY ("admin_user_id") REFERENCES "admin_users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "business_profile_translations" ADD CONSTRAINT "business_profile_translations_profile_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "business_profile"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "business_profile" ADD CONSTRAINT "business_profile_logo_id_fkey" FOREIGN KEY ("logo_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "business_profile" ADD CONSTRAINT "business_profile_og_image_id_fkey" FOREIGN KEY ("og_image_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "faq_translations" ADD CONSTRAINT "faq_translations_faq_id_fkey" FOREIGN KEY ("faq_id") REFERENCES "faqs"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "gallery_item_translations" ADD CONSTRAINT "gallery_item_translations_gallery_item_id_fkey" FOREIGN KEY ("gallery_item_id") REFERENCES "gallery_items"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "gallery_items" ADD CONSTRAINT "gallery_items_media_id_fkey" FOREIGN KEY ("media_id") REFERENCES "media_assets"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -503,13 +627,25 @@ ALTER TABLE "operating_hours" ADD CONSTRAINT "operating_hours_outlet_id_fkey" FO
 ALTER TABLE "outlets" ADD CONSTRAINT "outlets_photo_id_fkey" FOREIGN KEY ("photo_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "promotion_translations" ADD CONSTRAINT "promotion_translations_promotion_id_fkey" FOREIGN KEY ("promotion_id") REFERENCES "promotions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "promotions" ADD CONSTRAINT "promotions_image_id_fkey" FOREIGN KEY ("image_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "service_areas" ADD CONSTRAINT "service_areas_outlet_id_fkey" FOREIGN KEY ("outlet_id") REFERENCES "outlets"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "service_category_translations" ADD CONSTRAINT "service_category_translations_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "service_categories"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "service_price_translations" ADD CONSTRAINT "service_price_translations_service_price_id_fkey" FOREIGN KEY ("service_price_id") REFERENCES "service_prices"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "service_prices" ADD CONSTRAINT "service_prices_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "services"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "service_translations" ADD CONSTRAINT "service_translations_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "services"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "services" ADD CONSTRAINT "services_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "service_categories"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -518,7 +654,11 @@ ALTER TABLE "services" ADD CONSTRAINT "services_category_id_fkey" FOREIGN KEY ("
 ALTER TABLE "services" ADD CONSTRAINT "services_image_id_fkey" FOREIGN KEY ("image_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "testimonial_translations" ADD CONSTRAINT "testimonial_translations_testimonial_id_fkey" FOREIGN KEY ("testimonial_id") REFERENCES "testimonials"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "testimonials" ADD CONSTRAINT "testimonials_avatar_id_fkey" FOREIGN KEY ("avatar_id") REFERENCES "media_assets"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "testimonials" ADD CONSTRAINT "testimonials_service_id_fkey" FOREIGN KEY ("service_id") REFERENCES "services"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+

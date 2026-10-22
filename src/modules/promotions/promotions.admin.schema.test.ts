@@ -6,7 +6,7 @@ import {
 } from './promotions.admin.schema.js'
 
 const valid = {
-  title: '  Diskon   Akhir Tahun ',
+  translations: { id: { title: '  Diskon   Akhir Tahun ' } },
   startsAt: '2026-12-01T00:00:00+07:00',
   endsAt: '2026-12-31T23:59:59+07:00',
 }
@@ -14,7 +14,7 @@ const valid = {
 describe('create promotion body', () => {
   it('parses dates with offsets to UTC and applies defaults', () => {
     const parsed = createPromotionBody.parse(valid)
-    expect(parsed.title).toBe('Diskon Akhir Tahun')
+    expect(parsed.translations.id?.title).toBe('Diskon Akhir Tahun')
     expect(parsed.startsAt.toISOString()).toBe('2026-11-30T17:00:00.000Z')
     expect(parsed.endsAt.toISOString()).toBe('2026-12-31T16:59:59.000Z')
     expect(parsed.isActive).toBe(true)
@@ -24,16 +24,23 @@ describe('create promotion body', () => {
     const parsed = createPromotionBody.parse({
       ...valid,
       slug: 'diskon',
-      description: 'Baris 1\r\nBaris 2',
-      badgeText: ' 20% ',
-      terms: null,
+      translations: {
+        id: {
+          title: 'Diskon',
+          description: 'Baris 1\r\nBaris 2',
+          badgeText: ' 20% ',
+          terms: null,
+        },
+        en: { title: 'Discount' },
+      },
       imageId: '',
     })
     expect(parsed).toMatchObject({
       slug: 'diskon',
-      description: 'Baris 1\nBaris 2',
-      badgeText: '20%',
-      terms: null,
+      translations: {
+        id: { description: 'Baris 1\nBaris 2', badgeText: '20%', terms: null },
+        en: { title: 'Discount' },
+      },
       imageId: null,
     })
   })
@@ -43,9 +50,14 @@ describe('create promotion body', () => {
     ['an end equal to the start', { endsAt: valid.startsAt }],
     ['a date without an offset', { startsAt: '2026-12-01T00:00:00' }],
     ['a date only', { endsAt: '2026-12-31' }],
-    ['a two-letter title', { title: 'Hi' }],
-    ['a 121-letter title', { title: 'x'.repeat(121) }],
-    ['a 41-letter badge', { badgeText: 'x'.repeat(41) }],
+    ['a two-letter title', { translations: { id: { title: 'Hi' } } }],
+    ['a 121-letter title', { translations: { id: { title: 'x'.repeat(121) } } }],
+    ['a 41-letter badge', { translations: { id: { title: 'Promo', badgeText: 'x'.repeat(41) } } }],
+    ['no default language', { translations: { en: { title: 'Discount' } } }],
+    [
+      'an unsupported language',
+      { translations: { id: { title: 'Promo' }, fr: { title: 'Remise' } } },
+    ],
     ['an uppercase slug', { slug: 'Diskon' }],
     ['a non-UUID image', { imageId: 'abc' }],
   ])('rejects %s', (_case, override) => {

@@ -6,8 +6,9 @@ import {
   errorResponses,
   jsonResponse,
   nullableMedia,
-  pagedOf,
+  localizedPagedOf,
 } from '../../openapi/common.js'
+import { langQuery } from '../../core/i18n/schema.js'
 import type { TestimonialDto } from './testimonials.mapper.js'
 import { testimonialsQuery } from './testimonials.schema.js'
 
@@ -24,6 +25,10 @@ export const testimonialSchema = describesDto<TestimonialDto>()(
         .strictObject({ name: z.string(), slug: z.string() })
         .nullable()
         .meta({ description: 'The reviewed service, only while that service is public.' }),
+      fallback: z.boolean().meta({
+        description:
+          'True when a text is in the default language because the requested one is missing.',
+      }),
     })
     .meta({ id: 'Testimonial' }),
 )
@@ -35,9 +40,9 @@ export const testimonialsPaths: ZodOpenApiPathsObject = {
       tags: ['Testimonials'],
       summary: 'Approved testimonials',
       description: `Only APPROVED testimonials are public. ${CACHE_NOTE}`,
-      requestParams: { query: testimonialsQuery },
+      requestParams: { query: testimonialsQuery.extend(langQuery.shape) },
       responses: {
-        '200': jsonResponse('A page of testimonials', pagedOf(testimonialSchema)),
+        '200': jsonResponse('A page of testimonials', localizedPagedOf(testimonialSchema)),
         ...errorResponses(400, 429),
       },
     },

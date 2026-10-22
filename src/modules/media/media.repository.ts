@@ -1,4 +1,6 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { DEFAULT_LOCALE } from '../../core/i18n/locales.js'
+import { defaultTranslation } from '../../core/i18n/pick.js'
 
 /** The Prisma client and an open transaction both fit this shape. */
 type MediaDb = Pick<
@@ -69,6 +71,9 @@ export interface MediaUsage {
   name: string
 }
 
+/** Usages are named in the default language. */
+const defaultOnly = { locale: DEFAULT_LOCALE } as const
+
 export function createMediaRepository(client: MediaDb) {
   return {
     async findPage(filter: { q?: string; skip: number; take: number }) {
@@ -135,7 +140,14 @@ export function createMediaRepository(client: MediaDb) {
             select: { id: true, name: true, logoId: true, ogImageId: true },
           }),
           tx.outlet.findMany({ where: { photoId: id }, take, select: { id: true, name: true } }),
-          tx.service.findMany({ where: { imageId: id }, take, select: { id: true, name: true } }),
+          tx.service.findMany({
+            where: { imageId: id },
+            take,
+            select: {
+              id: true,
+              translations: { where: defaultOnly, select: { locale: true, name: true } },
+            },
+          }),
           tx.testimonial.findMany({
             where: { avatarId: id },
             take,
@@ -144,12 +156,18 @@ export function createMediaRepository(client: MediaDb) {
           tx.galleryItem.findMany({
             where: { mediaId: id },
             take,
-            select: { id: true, caption: true },
+            select: {
+              id: true,
+              translations: { where: defaultOnly, select: { locale: true, caption: true } },
+            },
           }),
           tx.promotion.findMany({
             where: { imageId: id },
             take,
-            select: { id: true, title: true },
+            select: {
+              id: true,
+              translations: { where: defaultOnly, select: { locale: true, title: true } },
+            },
           }),
           tx.article.findMany({ where: { coverId: id }, take, select: { id: true, title: true } }),
         ])
@@ -164,7 +182,11 @@ export function createMediaRepository(client: MediaDb) {
             : []),
         ]),
         ...outlets.map((row) => ({ type: 'outlet_photo' as const, id: row.id, name: row.name })),
-        ...services.map((row) => ({ type: 'service_image' as const, id: row.id, name: row.name })),
+        ...services.map((row) => ({
+          type: 'service_image' as const,
+          id: row.id,
+          name: defaultTranslation(row.translations)?.name ?? row.id,
+        })),
         ...testimonials.map((row) => ({
           type: 'testimonial_avatar' as const,
           id: row.id,
@@ -173,12 +195,13 @@ export function createMediaRepository(client: MediaDb) {
         ...galleryItems.map((row) => ({
           type: 'gallery_item' as const,
           id: row.id,
-          name: row.caption ?? `Gallery item ${row.id.slice(0, 8)}`,
+          name:
+            defaultTranslation(row.translations)?.caption ?? `Gallery item ${row.id.slice(0, 8)}`,
         })),
         ...promotions.map((row) => ({
           type: 'promotion_image' as const,
           id: row.id,
-          name: row.title,
+          name: defaultTranslation(row.translations)?.title ?? row.id,
         })),
         ...articles.map((row) => ({ type: 'article_cover' as const, id: row.id, name: row.title })),
       ]

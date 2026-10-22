@@ -7,6 +7,7 @@ import {
   createTestimonialBody,
   idParams,
   listTestimonialsQuery,
+  translationParams,
   updateTestimonialBody,
   updateTestimonialStatusBody,
 } from './testimonials.admin.schema.js'
@@ -17,6 +18,7 @@ export const validateId = validate({ params: idParams })
 export const validateCreate = validate({ body: createTestimonialBody })
 export const validateUpdate = validate({ params: idParams, body: updateTestimonialBody })
 export const validateStatus = validate({ params: idParams, body: updateTestimonialStatusBody })
+export const validateTranslation = validate({ params: translationParams })
 export const validateReorder = validate({ body: reorderBody })
 
 export function createTestimonialsAdminController(service: TestimonialsAdminService) {
@@ -42,6 +44,11 @@ export function createTestimonialsAdminController(service: TestimonialsAdminServ
     },
     remove: async (req: Request, res: Response): Promise<void> => {
       await service.remove(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removeTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorder: async (req: Request, res: Response): Promise<void> => {

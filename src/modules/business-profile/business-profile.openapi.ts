@@ -25,6 +25,10 @@ export const businessProfileSchema = describesDto<BusinessProfileDto>()(
       seo: z.strictObject({ title: z.string().nullable(), description: z.string().nullable() }),
       logo: nullableMedia,
       ogImage: nullableMedia,
+      fallback: z.boolean().meta({
+        description:
+          'True when a text is in the default language because the requested one is missing.',
+      }),
     })
     .meta({ id: 'BusinessProfile' }),
 )

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import { reorderBody } from '../../core/utils/reorder.js'
 import {
+  DELETE_TRANSLATION_NOTE,
   NO_CONTENT,
   SESSION_SECURITY,
   adminDescription,
@@ -12,12 +13,15 @@ import {
   jsonResponse,
   nullableMedia,
   pagedOf,
+  TRANSLATIONS_NOTE,
+  translationsOf,
 } from '../../openapi/common.js'
 import type { PromotionAdminDto } from './promotions.admin.mapper.js'
 import {
   createPromotionBody,
   idParams,
   listPromotionsQuery,
+  translationParams,
   updatePromotionBody,
 } from './promotions.admin.schema.js'
 
@@ -25,11 +29,15 @@ export const promotionAdminSchema = describesDto<PromotionAdminDto>()(
   z
     .strictObject({
       id: z.uuid(),
-      title: z.string(),
       slug: z.string(),
-      description: z.string().nullable(),
-      badgeText: z.string().nullable(),
-      terms: z.string().nullable(),
+      translations: translationsOf(
+        z.strictObject({
+          title: z.string(),
+          description: z.string().nullable(),
+          badgeText: z.string().nullable(),
+          terms: z.string().nullable(),
+        }),
+      ),
       imageId: z.uuid().nullable(),
       image: nullableMedia,
       startsAt: z.iso.datetime().meta({ description: 'ISO 8601, UTC.' }),
@@ -74,8 +82,8 @@ export const promotionsAdminPaths: ZodOpenApiPathsObject = {
         write: true,
         extra:
           '`startsAt` and `endsAt` are ISO 8601 with `Z` or an offset (a date alone is rejected) and `endsAt` ' +
-          'must be after `startsAt`. The slug is generated from the title and made unique; a supplied slug ' +
-          `that is taken is 409. ${ENDED_WARNING}`,
+          'must be after `startsAt`. The slug is generated from the default-language title and made unique; a supplied slug ' +
+          `that is taken is 409. ${ENDED_WARNING} ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestBody: { content: { 'application/json': { schema: createPromotionBody } } },
@@ -122,7 +130,7 @@ export const promotionsAdminPaths: ZodOpenApiPathsObject = {
         write: true,
         extra:
           'When only one date is sent, it is checked against the stored other one (400 on `endsAt`). ' +
-          ENDED_WARNING,
+          `${ENDED_WARNING} ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -139,6 +147,17 @@ export const promotionsAdminPaths: ZodOpenApiPathsObject = {
       description: adminDescription(STAFF, { write: true }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
+    },
+  },
+  '/admin/promotions/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deletePromotionTranslation',
+      tags: ['Promotions (admin)'],
+      summary: 'Delete one language of a promotion',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
       responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
     },
   },

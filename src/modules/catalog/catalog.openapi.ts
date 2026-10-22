@@ -2,13 +2,14 @@ import { z } from 'zod'
 import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import {
   CACHE_NOTE,
-  dataOf,
   describesDto,
   errorResponses,
   jsonResponse,
   nullableMedia,
-  pagedOf,
+  localizedDataOf,
+  localizedPagedOf,
 } from '../../openapi/common.js'
+import { langQuery } from '../../core/i18n/schema.js'
 import type {
   CategoryDto,
   PriceDto,
@@ -47,7 +48,13 @@ const serviceCardSchema = describesDto<ServiceCardDto>()(
 
 export const serviceSchema = describesDto<ServiceDto>()(
   serviceCardSchema
-    .extend({ category: z.strictObject({ name: z.string(), slug: z.string() }) })
+    .extend({
+      category: z.strictObject({ name: z.string(), slug: z.string() }),
+      fallback: z.boolean().meta({
+        description:
+          'True when a text is in the default language because the requested one is missing.',
+      }),
+    })
     .meta({ id: 'Service' }),
 )
 
@@ -62,6 +69,10 @@ export const categorySchema = describesDto<CategoryDto>()(
       slug: z.string(),
       description: z.string().nullable(),
       services: z.array(serviceCardSchema),
+      fallback: z.boolean().meta({
+        description:
+          'True when a text is in the default language because the requested one is missing.',
+      }),
     })
     .meta({ id: 'ServiceCategory' }),
 )
@@ -73,8 +84,12 @@ export const catalogPaths: ZodOpenApiPathsObject = {
       tags: ['Catalog'],
       summary: 'Active categories with their active services and prices',
       description: `At most 100 categories and 100 services per category. ${CACHE_NOTE}`,
+      requestParams: { query: langQuery },
       responses: {
-        '200': jsonResponse('Categories in display order', dataOf(z.array(categorySchema))),
+        '200': jsonResponse(
+          'Categories in display order',
+          localizedDataOf(z.array(categorySchema)),
+        ),
         ...errorResponses(429),
       },
     },
@@ -85,9 +100,9 @@ export const catalogPaths: ZodOpenApiPathsObject = {
       tags: ['Catalog'],
       summary: 'Active services of active categories',
       description: CACHE_NOTE,
-      requestParams: { query: servicesQuery },
+      requestParams: { query: servicesQuery.extend(langQuery.shape) },
       responses: {
-        '200': jsonResponse('A page of services', pagedOf(serviceSchema)),
+        '200': jsonResponse('A page of services', localizedPagedOf(serviceSchema)),
         ...errorResponses(400, 429),
       },
     },
@@ -98,9 +113,9 @@ export const catalogPaths: ZodOpenApiPathsObject = {
       tags: ['Catalog'],
       summary: 'One service with its active prices',
       description: CACHE_NOTE,
-      requestParams: { path: serviceSlugParams },
+      requestParams: { path: serviceSlugParams, query: langQuery },
       responses: {
-        '200': jsonResponse('The service', dataOf(serviceDetailSchema)),
+        '200': jsonResponse('The service', localizedDataOf(serviceDetailSchema)),
         ...errorResponses(400, 404, 429),
       },
     },

@@ -13,7 +13,7 @@ function item(overrides: Partial<GalleryItemAdminRow> = {}): GalleryItemAdminRow
   return {
     id: uuid(1),
     mediaId: uuid(10),
-    caption: null,
+    translations: [{ locale: 'id', caption: null }],
     isPublished: true,
     sortOrder: 1,
     createdAt: NOW,
@@ -32,12 +32,20 @@ function setup(rows: GalleryItemAdminRow[] = [item()]) {
       Promise.resolve([...byId.values()].some((row) => row.mediaId === mediaId)),
     ),
     nextSortOrder: vi.fn().mockResolvedValue(3),
-    create: vi.fn((data: Partial<GalleryItemAdminRow>) =>
-      Promise.resolve(item({ id: uuid(2), ...data })),
+    create: vi.fn((data: { mediaId: string; isPublished: boolean; sortOrder: number }) =>
+      Promise.resolve(
+        item({
+          id: uuid(2),
+          mediaId: data.mediaId,
+          isPublished: data.isPublished,
+          sortOrder: data.sortOrder,
+        }),
+      ),
     ),
-    update: vi.fn((id: string, data: Partial<GalleryItemAdminRow>) =>
+    update: vi.fn((id: string, data: { isPublished?: boolean }, _translations?: unknown) =>
       Promise.resolve({ ...(byId.get(id) as GalleryItemAdminRow), ...data }),
     ),
+    deleteTranslation: vi.fn().mockResolvedValue(1),
     delete: vi.fn().mockResolvedValue(undefined),
     findExistingIds: vi.fn((ids: readonly string[]) =>
       Promise.resolve(ids.filter((id) => byId.has(id))),
@@ -57,14 +65,69 @@ function setup(rows: GalleryItemAdminRow[] = [item()]) {
 }
 
 describe('gallery admin service', () => {
+  describe('removeTranslation', () => {
+    it('deletes one language and audits it', async () => {
+      const { subject, repository, record } = setup()
+
+      await subject.removeTranslation(ACTOR, uuid(1), 'en')
+
+      expect(repository.deleteTranslation).toHaveBeenCalledWith(uuid(1), 'en', TX)
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: { fields: ['translations'], removedLocale: 'en' },
+        }),
+        TX,
+      )
+    })
+
+    it('refuses the default language with 400', async () => {
+      const { subject } = setup()
+
+      await expect(subject.removeTranslation(ACTOR, uuid(1), 'id')).rejects.toBeInstanceOf(
+        ValidationError,
+      )
+    })
+
+    it('answers 404 for a missing item or language', async () => {
+      const { subject, repository } = setup()
+      repository.deleteTranslation.mockResolvedValueOnce(0)
+
+      await expect(subject.removeTranslation(ACTOR, uuid(99), 'en')).rejects.toBeInstanceOf(
+        NotFoundError,
+      )
+      await expect(subject.removeTranslation(ACTOR, uuid(1), 'en')).rejects.toBeInstanceOf(
+        NotFoundError,
+      )
+    })
+  })
+
   it('adds an item last, after checking the media exists', async () => {
     const { subject, repository, assertMediaExists } = setup()
 
-    await subject.create(ACTOR, { mediaId: uuid(11), caption: 'Mesin', isPublished: true })
+    await subject.create(ACTOR, {
+      mediaId: uuid(11),
+      translations: { id: { caption: 'Mesin' } },
+      isPublished: true,
+    })
 
     expect(assertMediaExists).toHaveBeenCalledWith({ mediaId: uuid(11) })
     expect(repository.create).toHaveBeenCalledWith(
-      expect.objectContaining({ mediaId: uuid(11), sortOrder: 3, caption: 'Mesin' }),
+      expect.objectContaining({
+        mediaId: uuid(11),
+        sortOrder: 3,
+        translations: { id: { caption: 'Mesin' } },
+      }),
+      TX,
+    )
+  })
+
+  it('gives an item without captions an empty caption in the default language', async () => {
+    const { subject, repository } = setup()
+
+    await subject.create(ACTOR, { mediaId: uuid(11), isPublished: true })
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ translations: { id: {} } }),
       TX,
     )
   })
@@ -82,15 +145,19 @@ describe('gallery admin service', () => {
   it('updates only caption and publication, auditing the field names', async () => {
     const { subject, repository, record } = setup()
 
-    await subject.update(ACTOR, uuid(1), { caption: null, isPublished: false })
+    await subject.update(ACTOR, uuid(1), {
+      translations: { en: { caption: null } },
+      isPublished: false,
+    })
 
     expect(repository.update).toHaveBeenCalledWith(
       uuid(1),
-      { caption: null, isPublished: false },
+      { isPublished: false },
+      { en: { caption: null } },
       TX,
     )
     expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ metadata: { fields: ['caption', 'isPublished'] } }),
+      expect.objectContaining({ metadata: { fields: ['isPublished'], locales: ['en'] } }),
       TX,
     )
     await expect(subject.update(ACTOR, uuid(99), { isPublished: true })).rejects.toBeInstanceOf(

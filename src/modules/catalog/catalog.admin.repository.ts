@@ -1,17 +1,32 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { DEFAULT_LOCALE } from '../../core/i18n/locales.js'
+import { definedFields } from '../../core/utils/object.js'
 import type { PriceUnit } from '../../generated/prisma/client.js'
 import { mediaSelect } from '../media/index.js'
 
-type CatalogDb = Pick<DbTransaction, 'serviceCategory' | 'service' | 'servicePrice'>
+type CatalogDb = Pick<
+  DbTransaction,
+  | 'serviceCategory'
+  | 'service'
+  | 'servicePrice'
+  | 'serviceCategoryTranslation'
+  | 'serviceTranslation'
+  | 'servicePriceTranslation'
+>
+
+/** Only the default-language name, to label a category inside a service. */
+const defaultNameSelect = {
+  where: { locale: DEFAULT_LOCALE },
+  select: { locale: true, name: true },
+} as const
 
 /** How many services are listed in the details of a refused category delete. */
 export const MAX_BLOCKING_SERVICES = 50
 
 const categorySelect = {
   id: true,
-  name: true,
   slug: true,
-  description: true,
+  translations: { select: { locale: true, name: true, description: true } },
   isActive: true,
   sortOrder: true,
   createdAt: true,
@@ -22,17 +37,17 @@ const categorySelect = {
 const serviceSelect = {
   id: true,
   categoryId: true,
-  name: true,
   slug: true,
-  summary: true,
-  description: true,
+  translations: { select: { locale: true, name: true, summary: true, description: true } },
   imageId: true,
   isFeatured: true,
   isActive: true,
   sortOrder: true,
   createdAt: true,
   updatedAt: true,
-  category: { select: { id: true, name: true, slug: true, isActive: true } },
+  category: {
+    select: { id: true, slug: true, isActive: true, translations: defaultNameSelect },
+  },
   image: { select: mediaSelect },
   _count: { select: { prices: { where: { isActive: true } } } },
 } as const
@@ -40,56 +55,88 @@ const serviceSelect = {
 const priceSelect = {
   id: true,
   serviceId: true,
-  label: true,
+  translations: { select: { locale: true, label: true, note: true } },
   unit: true,
   price: true,
   isStartingPrice: true,
   minQuantity: true,
   turnaroundHours: true,
-  note: true,
   isActive: true,
   sortOrder: true,
   createdAt: true,
   updatedAt: true,
 } as const
 
-export interface CategoryData {
+export interface CategoryText {
   name: string
-  slug: string
-  description?: string | null
-  isActive: boolean
-  sortOrder: number
+  description?: string | null | undefined
 }
 
-export type CategoryChanges = Partial<Omit<CategoryData, 'sortOrder'>>
+export interface ServiceText {
+  name: string
+  summary: string
+  description?: string | null | undefined
+}
+
+export interface PriceText {
+  label: string
+  note?: string | null | undefined
+}
+
+export interface CategoryData {
+  slug: string
+  isActive: boolean
+  sortOrder: number
+  translations: Record<string, CategoryText>
+}
+
+export type CategoryChanges = Partial<{ slug: string; isActive: boolean }>
 
 export interface ServiceData {
   categoryId: string
-  name: string
   slug: string
-  summary: string
-  description?: string | null
   imageId?: string | null
   isFeatured: boolean
   isActive: boolean
   sortOrder: number
+  translations: Record<string, ServiceText>
 }
 
-export type ServiceChanges = Partial<Omit<ServiceData, 'sortOrder'>> & { sortOrder?: number }
+export type ServiceChanges = Partial<Omit<ServiceData, 'sortOrder' | 'translations'>> & {
+  sortOrder?: number
+}
 
 export interface PriceData {
-  label: string
   unit: PriceUnit
   price: number
   isStartingPrice: boolean
   minQuantity?: number | null
   turnaroundHours?: number | null
-  note?: string | null
   isActive: boolean
   sortOrder: number
+  translations: Record<string, PriceText>
 }
 
-export type PriceChanges = Partial<Omit<PriceData, 'sortOrder'>>
+export type PriceChanges = Partial<Omit<PriceData, 'sortOrder' | 'translations'>>
+
+const categoryTextData = (text: CategoryText) => ({
+  name: text.name,
+  ...definedFields({ description: text.description }),
+})
+const serviceTextData = (text: ServiceText) => ({
+  name: text.name,
+  summary: text.summary,
+  ...definedFields({ description: text.description }),
+})
+const priceTextData = (text: PriceText) => ({
+  label: text.label,
+  ...definedFields({ note: text.note }),
+})
+
+/** `translations: { create }` of a new row: one row per language. */
+const createTexts = <T, D>(map: Record<string, T>, data: (text: T) => D) => ({
+  create: Object.entries(map).map(([locale, text]) => ({ locale, ...data(text) })),
+})
 
 export function createCatalogAdminRepository(client: CatalogDb) {
   return {
@@ -100,7 +147,11 @@ export function createCatalogAdminRepository(client: CatalogDb) {
         ...(filter.isActive !== undefined && { isActive: filter.isActive }),
         ...(filter.q !== undefined && {
           OR: [
-            { name: { contains: filter.q, mode: 'insensitive' as const } },
+            {
+              translations: {
+                some: { name: { contains: filter.q, mode: 'insensitive' as const } },
+              },
+            },
             { slug: { contains: filter.q, mode: 'insensitive' as const } },
           ],
         }),
@@ -108,7 +159,7 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       const [items, total] = await Promise.all([
         client.serviceCategory.findMany({
           where,
-          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
           skip: filter.skip,
           take: filter.take,
           select: categorySelect,
@@ -135,12 +186,42 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    createCategory(data: CategoryData, tx: CatalogDb) {
-      return tx.serviceCategory.create({ data, select: categorySelect })
+    createCategory({ translations, ...data }: CategoryData, tx: CatalogDb) {
+      return tx.serviceCategory.create({
+        data: { ...data, translations: createTexts(translations, categoryTextData) },
+        select: categorySelect,
+      })
     },
 
-    updateCategory(id: string, data: CategoryChanges, tx: CatalogDb) {
-      return tx.serviceCategory.update({ where: { id }, data, select: categorySelect })
+    updateCategory(
+      id: string,
+      data: CategoryChanges,
+      translations: Record<string, CategoryText> | undefined,
+      tx: CatalogDb,
+    ) {
+      return tx.serviceCategory.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { categoryId_locale: { categoryId: id, locale } },
+                create: { locale, ...categoryTextData(text) },
+                update: definedFields({ name: text.name, description: text.description }),
+              })),
+            },
+          }),
+        },
+        select: categorySelect,
+      })
+    },
+
+    async deleteCategoryTranslation(id: string, locale: string, tx: CatalogDb): Promise<number> {
+      const result = await tx.serviceCategoryTranslation.deleteMany({
+        where: { categoryId: id, locale },
+      })
+      return result.count
     },
 
     async deleteCategory(id: string, tx: CatalogDb): Promise<void> {
@@ -150,9 +231,9 @@ export function createCatalogAdminRepository(client: CatalogDb) {
     findServicesOfCategory(categoryId: string, tx: CatalogDb) {
       return tx.service.findMany({
         where: { categoryId },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
         take: MAX_BLOCKING_SERVICES,
-        select: { id: true, name: true },
+        select: { id: true, translations: defaultNameSelect },
       })
     },
 
@@ -184,7 +265,11 @@ export function createCatalogAdminRepository(client: CatalogDb) {
         ...(filter.isFeatured !== undefined && { isFeatured: filter.isFeatured }),
         ...(filter.q !== undefined && {
           OR: [
-            { name: { contains: filter.q, mode: 'insensitive' as const } },
+            {
+              translations: {
+                some: { name: { contains: filter.q, mode: 'insensitive' as const } },
+              },
+            },
             { slug: { contains: filter.q, mode: 'insensitive' as const } },
           ],
         }),
@@ -192,7 +277,7 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       const [items, total] = await Promise.all([
         client.service.findMany({
           where,
-          orderBy: [{ category: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { name: 'asc' }],
+          orderBy: [{ category: { sortOrder: 'asc' } }, { sortOrder: 'asc' }, { slug: 'asc' }],
           skip: filter.skip,
           take: filter.take,
           select: serviceSelect,
@@ -211,7 +296,7 @@ export function createCatalogAdminRepository(client: CatalogDb) {
         where: { id },
         select: {
           ...serviceSelect,
-          prices: { orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }], select: priceSelect },
+          prices: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: priceSelect },
         },
       })
     },
@@ -232,12 +317,44 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    createService(data: ServiceData, tx: CatalogDb) {
-      return tx.service.create({ data, select: serviceSelect })
+    createService({ translations, ...data }: ServiceData, tx: CatalogDb) {
+      return tx.service.create({
+        data: { ...data, translations: createTexts(translations, serviceTextData) },
+        select: serviceSelect,
+      })
     },
 
-    updateService(id: string, data: ServiceChanges, tx: CatalogDb) {
-      return tx.service.update({ where: { id }, data, select: serviceSelect })
+    updateService(
+      id: string,
+      data: ServiceChanges,
+      translations: Record<string, ServiceText> | undefined,
+      tx: CatalogDb,
+    ) {
+      return tx.service.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { serviceId_locale: { serviceId: id, locale } },
+                create: { locale, ...serviceTextData(text) },
+                update: definedFields({
+                  name: text.name,
+                  summary: text.summary,
+                  description: text.description,
+                }),
+              })),
+            },
+          }),
+        },
+        select: serviceSelect,
+      })
+    },
+
+    async deleteServiceTranslation(id: string, locale: string, tx: CatalogDb): Promise<number> {
+      const result = await tx.serviceTranslation.deleteMany({ where: { serviceId: id, locale } })
+      return result.count
     },
 
     async deleteService(id: string, tx: CatalogDb): Promise<void> {
@@ -270,7 +387,7 @@ export function createCatalogAdminRepository(client: CatalogDb) {
     findPrices(serviceId: string, tx?: CatalogDb) {
       return (tx ?? client).servicePrice.findMany({
         where: { serviceId },
-        orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         select: priceSelect,
       })
     },
@@ -279,17 +396,19 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       return (tx ?? client).servicePrice.findUnique({ where: { id }, select: priceSelect })
     },
 
+    /** Is `label` used (ignoring letter case) by another price of the service, in the same language? */
     async priceLabelTaken(
       serviceId: string,
+      locale: string,
       label: string,
       exceptId: string | undefined,
       tx: CatalogDb,
     ) {
-      const row = await tx.servicePrice.findFirst({
+      const row = await tx.servicePriceTranslation.findFirst({
         where: {
-          serviceId,
+          locale,
           label: { equals: label, mode: 'insensitive' },
-          ...(exceptId !== undefined && { id: { not: exceptId } }),
+          servicePrice: { serviceId, ...(exceptId !== undefined && { id: { not: exceptId } }) },
         },
         select: { id: true },
       })
@@ -304,12 +423,42 @@ export function createCatalogAdminRepository(client: CatalogDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    createPrice(serviceId: string, data: PriceData, tx: CatalogDb) {
-      return tx.servicePrice.create({ data: { serviceId, ...data }, select: priceSelect })
+    createPrice(serviceId: string, { translations, ...data }: PriceData, tx: CatalogDb) {
+      return tx.servicePrice.create({
+        data: { serviceId, ...data, translations: createTexts(translations, priceTextData) },
+        select: priceSelect,
+      })
     },
 
-    updatePrice(id: string, data: PriceChanges, tx: CatalogDb) {
-      return tx.servicePrice.update({ where: { id }, data, select: priceSelect })
+    updatePrice(
+      id: string,
+      data: PriceChanges,
+      translations: Record<string, PriceText> | undefined,
+      tx: CatalogDb,
+    ) {
+      return tx.servicePrice.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { servicePriceId_locale: { servicePriceId: id, locale } },
+                create: { locale, ...priceTextData(text) },
+                update: definedFields({ label: text.label, note: text.note }),
+              })),
+            },
+          }),
+        },
+        select: priceSelect,
+      })
+    },
+
+    async deletePriceTranslation(id: string, locale: string, tx: CatalogDb): Promise<number> {
+      const result = await tx.servicePriceTranslation.deleteMany({
+        where: { servicePriceId: id, locale },
+      })
+      return result.count
     },
 
     async deletePrice(id: string, tx: CatalogDb): Promise<void> {

@@ -11,6 +11,7 @@ import {
   validateReorder,
   validateReorderPrices,
   validateReorderServices,
+  validateTranslation,
   validateUpdateCategory,
   validateUpdatePrice,
   validateUpdateService,
@@ -27,6 +28,12 @@ export function createCatalogAdminRouter(controller: CatalogAdminController): Ro
   router.get('/service-categories/:id', staff, validateId, controller.getCategory)
   router.patch('/service-categories/:id', staff, validateUpdateCategory, controller.updateCategory)
   router.delete('/service-categories/:id', staff, validateId, controller.removeCategory)
+  router.delete(
+    '/service-categories/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeCategoryTranslation,
+  )
 
   router.get('/services', staff, validateListServices, controller.listServices)
   router.post('/services', staff, validateCreateService, controller.createService)
@@ -34,6 +41,12 @@ export function createCatalogAdminRouter(controller: CatalogAdminController): Ro
   router.get('/services/:id', staff, validateId, controller.getService)
   router.patch('/services/:id', staff, validateUpdateService, controller.updateService)
   router.delete('/services/:id', staff, validateId, controller.removeService)
+  router.delete(
+    '/services/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeServiceTranslation,
+  )
 
   router.get('/services/:id/prices', staff, validateId, controller.listPrices)
   router.post('/services/:id/prices', staff, validateCreatePrice, controller.createPrice)
@@ -45,5 +58,11 @@ export function createCatalogAdminRouter(controller: CatalogAdminController): Ro
   )
   router.patch('/service-prices/:id', staff, validateUpdatePrice, controller.updatePrice)
   router.delete('/service-prices/:id', staff, validateId, controller.removePrice)
+  router.delete(
+    '/service-prices/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removePriceTranslation,
+  )
   return router
 }

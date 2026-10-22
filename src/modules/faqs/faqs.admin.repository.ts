@@ -1,25 +1,28 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
 
-type FaqsDb = Pick<DbTransaction, 'faq'>
+type FaqsDb = Pick<DbTransaction, 'faq' | 'faqTranslation'>
 
 const faqSelect = {
   id: true,
-  question: true,
-  answer: true,
+  translations: { select: { locale: true, question: true, answer: true } },
   isPublished: true,
   sortOrder: true,
   createdAt: true,
   updatedAt: true,
 } as const
 
-export interface FaqData {
+export interface FaqText {
   question: string
   answer: string
-  isPublished: boolean
-  sortOrder: number
 }
 
-export type FaqChanges = Partial<Omit<FaqData, 'sortOrder'>>
+export interface FaqData {
+  isPublished: boolean
+  sortOrder: number
+  translations: Record<string, FaqText>
+}
+
+export type FaqChanges = Partial<{ isPublished: boolean }>
 
 export function createFaqsAdminRepository(client: FaqsDb) {
   return {
@@ -28,8 +31,16 @@ export function createFaqsAdminRepository(client: FaqsDb) {
         ...(filter.isPublished !== undefined && { isPublished: filter.isPublished }),
         ...(filter.q !== undefined && {
           OR: [
-            { question: { contains: filter.q, mode: 'insensitive' as const } },
-            { answer: { contains: filter.q, mode: 'insensitive' as const } },
+            {
+              translations: {
+                some: {
+                  OR: [
+                    { question: { contains: filter.q, mode: 'insensitive' as const } },
+                    { answer: { contains: filter.q, mode: 'insensitive' as const } },
+                  ],
+                },
+              },
+            },
           ],
         }),
       }
@@ -55,12 +66,45 @@ export function createFaqsAdminRepository(client: FaqsDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    create(data: FaqData, tx: FaqsDb) {
-      return tx.faq.create({ data, select: faqSelect })
+    create({ translations, ...data }: FaqData, tx: FaqsDb) {
+      return tx.faq.create({
+        data: {
+          ...data,
+          translations: {
+            create: Object.entries(translations).map(([locale, text]) => ({ locale, ...text })),
+          },
+        },
+        select: faqSelect,
+      })
     },
 
-    update(id: string, data: FaqChanges, tx: FaqsDb) {
-      return tx.faq.update({ where: { id }, data, select: faqSelect })
+    update(
+      id: string,
+      data: FaqChanges,
+      translations: Record<string, FaqText> | undefined,
+      tx: FaqsDb,
+    ) {
+      return tx.faq.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { faqId_locale: { faqId: id, locale } },
+                create: { locale, ...text },
+                update: text,
+              })),
+            },
+          }),
+        },
+        select: faqSelect,
+      })
+    },
+
+    async deleteTranslation(id: string, locale: string, tx: FaqsDb): Promise<number> {
+      const result = await tx.faqTranslation.deleteMany({ where: { faqId: id, locale } })
+      return result.count
     },
 
     async delete(id: string, tx: FaqsDb): Promise<void> {

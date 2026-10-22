@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { localeParams, translationsBody } from '../../core/i18n/schema.js'
 import { nullableField } from '../../core/utils/nullable.js'
 import { paginationQuery } from '../../core/utils/pagination.js'
 import { booleanFlag } from '../../core/utils/query.js'
@@ -10,6 +11,9 @@ export const PROMOTION_STATES = ['running', 'scheduled', 'ended', 'inactive'] as
 
 export const idParams = z.object({ id: z.uuid() })
 
+/** `DELETE /promotions/{id}/translations/{locale}`. */
+export const translationParams = idParams.extend(localeParams.shape)
+
 export const listPromotionsQuery = paginationQuery.extend({
   q: z.string().trim().min(1).max(100).optional(),
   isActive: booleanFlag.optional(),
@@ -18,26 +22,26 @@ export const listPromotionsQuery = paginationQuery.extend({
 
 const slug = slugSchema.max(MAX_SLUG_LENGTH)
 
-const fields = {
+const promotionText = z.object({
   title: singleLine(3, 120),
-  description: nullableField(multiLine(1, 5000)),
-  badgeText: nullableField(singleLine(1, 40)),
-  terms: nullableField(multiLine(1, 5000)),
+  description: nullableField(multiLine(1, 5000)).optional(),
+  badgeText: nullableField(singleLine(1, 40)).optional(),
+  terms: nullableField(multiLine(1, 5000)).optional(),
+})
+
+const fields = {
   imageId: nullableField(z.uuid()),
   isActive: z.boolean(),
 }
 
 export const createPromotionBody = z
   .object({
-    title: fields.title,
     slug: slug.optional(),
-    description: fields.description.optional(),
-    badgeText: fields.badgeText.optional(),
-    terms: fields.terms.optional(),
     imageId: fields.imageId.optional(),
     startsAt: isoDateTimeSchema,
     endsAt: isoDateTimeSchema,
     isActive: fields.isActive.default(true),
+    translations: translationsBody(promotionText, { requireDefault: true }),
   })
   .refine((body) => body.endsAt > body.startsAt, {
     error: 'The end must be after the start',
@@ -47,15 +51,12 @@ export const createPromotionBody = z
 /** The start/end order is checked in the service because a PATCH may send only one of them. */
 export const updatePromotionBody = z
   .object({
-    title: fields.title.optional(),
     slug: slug.optional(),
-    description: fields.description.optional(),
-    badgeText: fields.badgeText.optional(),
-    terms: fields.terms.optional(),
     imageId: fields.imageId.optional(),
     startsAt: isoDateTimeSchema.optional(),
     endsAt: isoDateTimeSchema.optional(),
     isActive: fields.isActive.optional(),
+    translations: translationsBody(promotionText, { requireDefault: false }).optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     error: 'Provide at least one field to change',

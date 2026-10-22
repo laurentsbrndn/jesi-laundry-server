@@ -1,6 +1,8 @@
 import type { Actor } from '../../core/auth/actor.js'
 import type { TransactionRunner } from '../../core/db/transaction.js'
 import { ConflictError, NotFoundError, ValidationError } from '../../core/errors/app-error.js'
+import { assertNotDefaultLocale, defaultText, translationLocales } from '../../core/i18n/admin.js'
+import { defaultTranslation } from '../../core/i18n/pick.js'
 import { definedFields } from '../../core/utils/object.js'
 import { applyReorder, findUnknownIds } from '../../core/utils/reorder.js'
 import { slugify, uniqueSlug } from '../../core/utils/slug.js'
@@ -111,6 +113,20 @@ export function createCatalogAdminService({
     return service.isActive && service._count.prices === 0 ? [NO_ACTIVE_PRICE] : []
   }
 
+  /** A price label must be unique within its service, per language (letter case ignored). */
+  async function assertLabelsFree(
+    serviceId: string,
+    translations: Record<string, { label: string }>,
+    exceptId: string | undefined,
+    tx: Tx,
+  ): Promise<void> {
+    for (const [locale, text] of Object.entries(translations)) {
+      if (await repository.priceLabelTaken(serviceId, locale, text.label, exceptId, tx)) {
+        throw new ConflictError(`This service already has a price with this label in "${locale}"`)
+      }
+    }
+  }
+
   return {
     // Categories
 
@@ -133,21 +149,21 @@ export function createCatalogAdminService({
     },
 
     async createCategory(actor: Actor, input: CreateCategoryBody): Promise<CategoryAdminDto> {
-      assertSlugable(input.name, input.slug)
+      const name = defaultText(input.translations).name
+      assertSlugable(name, input.slug)
       const row = await transaction(async (tx) => {
         const slug = await resolveSlug(
           input.slug,
-          input.name,
+          name,
           (candidate) => repository.categorySlugTaken(candidate, undefined, tx),
           'category',
         )
         const created = await repository.createCategory(
           {
-            name: input.name,
             slug,
             isActive: input.isActive,
             sortOrder: await repository.nextCategorySortOrder(tx),
-            ...definedFields({ description: input.description }),
+            translations: input.translations,
           },
           tx,
         )
@@ -157,7 +173,10 @@ export function createCatalogAdminService({
             action: 'CREATE',
             entityType: categoryEntity,
             entityId: created.id,
-            metadata: { fields: Object.keys(definedFields(input)) },
+            metadata: {
+              fields: Object.keys(definedFields(input)),
+              locales: translationLocales(input.translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -172,7 +191,8 @@ export function createCatalogAdminService({
       id: string,
       input: UpdateCategoryBody,
     ): Promise<CategoryAdminDto> {
-      const changes = definedFields(input) as CategoryChanges
+      const { translations, ...scalars } = input
+      const changes = definedFields(scalars) as CategoryChanges
       const row = await transaction(async (tx) => {
         const current = await repository.findCategory(id, tx)
         if (current === null) throw notFoundCategory()
@@ -183,14 +203,17 @@ export function createCatalogAdminService({
         ) {
           throw new ConflictError('This slug is already used by another category')
         }
-        const updated = await repository.updateCategory(id, changes, tx)
+        const updated = await repository.updateCategory(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType: categoryEntity,
             entityId: id,
-            metadata: { fields: Object.keys(changes) },
+            metadata: {
+              fields: Object.keys(changes),
+              locales: translationLocales(translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -209,7 +232,11 @@ export function createCatalogAdminService({
           const blocking = await repository.findServicesOfCategory(id, tx)
           throw new ConflictError(
             'This category still has services. Move or delete them first, or deactivate the category.',
-            blocking.map((service) => ({ type: 'service', id: service.id, name: service.name })),
+            blocking.map((service) => ({
+              type: 'service',
+              id: service.id,
+              name: defaultTranslation(service.translations)?.name ?? '',
+            })),
           )
         }
         await repository.deleteCategory(id, tx)
@@ -272,25 +299,25 @@ export function createCatalogAdminService({
       input: CreateServiceBody,
     ): Promise<WithWarnings<ServiceAdminDto>> {
       await assertMediaExists({ imageId: input.imageId })
-      assertSlugable(input.name, input.slug)
+      const name = defaultText(input.translations).name
+      assertSlugable(name, input.slug)
       const row = await transaction(async (tx) => {
         await requireCategoryForBody(input.categoryId, tx)
         const slug = await resolveSlug(
           input.slug,
-          input.name,
+          name,
           (candidate) => repository.serviceSlugTaken(candidate, undefined, tx),
           'service',
         )
         const created = await repository.createService(
           {
             categoryId: input.categoryId,
-            name: input.name,
             slug,
-            summary: input.summary,
             isFeatured: input.isFeatured,
             isActive: input.isActive,
             sortOrder: await repository.nextServiceSortOrder(input.categoryId, tx),
-            ...definedFields({ description: input.description, imageId: input.imageId }),
+            translations: input.translations,
+            ...definedFields({ imageId: input.imageId }),
           },
           tx,
         )
@@ -300,7 +327,10 @@ export function createCatalogAdminService({
             action: 'CREATE',
             entityType: serviceEntity,
             entityId: created.id,
-            metadata: { fields: Object.keys(definedFields(input)) },
+            metadata: {
+              fields: Object.keys(definedFields(input)),
+              locales: translationLocales(input.translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -327,19 +357,23 @@ export function createCatalogAdminService({
         ) {
           throw new ConflictError('This slug is already used by another service')
         }
-        const changes: ServiceChanges = definedFields(input)
+        const { translations, ...scalars } = input
+        const changes: ServiceChanges = definedFields(scalars)
         if (input.categoryId !== undefined && input.categoryId !== current.categoryId) {
           await requireCategoryForBody(input.categoryId, tx)
           changes.sortOrder = await repository.nextServiceSortOrder(input.categoryId, tx)
         }
-        const updated = await repository.updateService(id, changes, tx)
+        const updated = await repository.updateService(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType: serviceEntity,
             entityId: id,
-            metadata: { fields: Object.keys(definedFields(input)) },
+            metadata: {
+              fields: Object.keys(definedFields(scalars)),
+              locales: translationLocales(translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -408,22 +442,19 @@ export function createCatalogAdminService({
     ): Promise<WithWarnings<PriceAdminDto>> {
       const { row, service } = await transaction(async (tx) => {
         if ((await repository.findService(serviceId, tx)) === null) throw notFoundService()
-        if (await repository.priceLabelTaken(serviceId, input.label, undefined, tx)) {
-          throw new ConflictError('This service already has a price with this label')
-        }
+        await assertLabelsFree(serviceId, input.translations, undefined, tx)
         const created = await repository.createPrice(
           serviceId,
           {
-            label: input.label,
             unit: input.unit,
             price: input.price,
             isStartingPrice: input.isStartingPrice,
             isActive: input.isActive,
             sortOrder: await repository.nextPriceSortOrder(serviceId, tx),
+            translations: input.translations,
             ...definedFields({
               minQuantity: input.minQuantity,
               turnaroundHours: input.turnaroundHours,
-              note: input.note,
             }),
           },
           tx,
@@ -434,7 +465,11 @@ export function createCatalogAdminService({
             action: 'CREATE',
             entityType: priceEntity,
             entityId: created.id,
-            metadata: { fields: Object.keys(definedFields(input)), serviceId },
+            metadata: {
+              fields: Object.keys(definedFields(input)),
+              locales: translationLocales(input.translations),
+              serviceId,
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -452,25 +487,26 @@ export function createCatalogAdminService({
       id: string,
       input: UpdatePriceBody,
     ): Promise<WithWarnings<PriceAdminDto>> {
-      const changes = definedFields(input) as PriceChanges
+      const { translations, ...scalars } = input
+      const changes = definedFields(scalars) as PriceChanges
       const { row, service } = await transaction(async (tx) => {
         const current = await repository.findPrice(id, tx)
         if (current === null) throw notFoundPrice()
-        if (
-          input.label !== undefined &&
-          input.label.toLowerCase() !== current.label.toLowerCase() &&
-          (await repository.priceLabelTaken(current.serviceId, input.label, id, tx))
-        ) {
-          throw new ConflictError('This service already has a price with this label')
+        if (translations !== undefined) {
+          await assertLabelsFree(current.serviceId, translations, id, tx)
         }
-        const updated = await repository.updatePrice(id, changes, tx)
+        const updated = await repository.updatePrice(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType: priceEntity,
             entityId: id,
-            metadata: { fields: Object.keys(changes), serviceId: current.serviceId },
+            metadata: {
+              fields: Object.keys(changes),
+              locales: translationLocales(translations),
+              serviceId: current.serviceId,
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -520,6 +556,69 @@ export function createCatalogAdminService({
             entityType: serviceEntity,
             entityId: serviceId,
             metadata: { fields: ['priceOrder'], count: ids.length },
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removeCategoryTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.findCategory(id, tx)) === null) throw notFoundCategory()
+        if ((await repository.deleteCategoryTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType: categoryEntity,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removeServiceTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.findService(id, tx)) === null) throw notFoundService()
+        if ((await repository.deleteServiceTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType: serviceEntity,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removePriceTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.findPrice(id, tx)) === null) throw notFoundPrice()
+        if ((await repository.deletePriceTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType: priceEntity,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
             ipHash: actor.ipHash,
           },
           tx,

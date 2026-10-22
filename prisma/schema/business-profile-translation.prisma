@@ -1,0 +1,19 @@
+/// Business text (tagline, about, greeting, SEO) in one language.
+model BusinessProfileTranslation {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  profileId        Int      @map("profile_id")
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale           String   @db.VarChar(12)
+  tagline          String?  @db.VarChar(160)
+  about            String?  @db.Text
+  whatsappGreeting String?  @map("whatsapp_greeting") @db.VarChar(300)
+  metaTitle        String?  @map("meta_title") @db.VarChar(70)
+  metaDescription  String?  @map("meta_description") @db.VarChar(160)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  businessProfile BusinessProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, locale])
+  @@map("business_profile_translations")
+}

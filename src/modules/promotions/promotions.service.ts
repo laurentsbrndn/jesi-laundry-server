@@ -12,9 +12,9 @@ export function createPromotionsService({
   now = () => new Date(),
 }: PromotionsServiceDeps) {
   return {
-    async listActive(): Promise<PromotionDto[]> {
-      const rows = await repository.findActiveAt(now())
-      return rows.map(toPromotionDto)
+    async listActive(locale: string): Promise<PromotionDto[]> {
+      const rows = await repository.findActiveAt(now(), locale)
+      return rows.map((row) => toPromotionDto(row, locale))
     },
   }
 }

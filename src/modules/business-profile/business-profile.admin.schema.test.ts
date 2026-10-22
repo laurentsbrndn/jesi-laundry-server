@@ -5,9 +5,17 @@ const schema = createUpdateBusinessProfileBody(() => new Date('2026-10-21T03:00:
 
 describe('update business profile body', () => {
   it('accepts a single field (partial update)', () => {
-    expect(schema.parse({ tagline: '  Bersih   dan wangi ' })).toEqual({
-      tagline: 'Bersih dan wangi',
+    expect(schema.parse({ translations: { id: { tagline: '  Bersih   dan wangi ' } } })).toEqual({
+      translations: { id: { tagline: 'Bersih dan wangi' } },
     })
+  })
+
+  it('takes the language texts in translations, any language alone on update, none unsupported', () => {
+    expect(
+      schema.safeParse({ translations: { en: { tagline: 'Clean', about: 'About us' } } }).success,
+    ).toBe(true)
+    expect(schema.safeParse({ translations: { fr: { tagline: 'Propre' } } }).success).toBe(false)
+    expect(schema.safeParse({ tagline: 'Bersih' }).success).toBe(false)
   })
 
   it('normalizes phone numbers, email, and text', () => {
@@ -30,8 +38,7 @@ describe('update business profile body', () => {
     expect(
       schema.parse({
         legalName: null,
-        tagline: '',
-        about: '   ',
+        translations: { id: { tagline: '', about: '   ' } },
         phone: '',
         email: null,
         instagramUrl: '',
@@ -41,8 +48,7 @@ describe('update business profile body', () => {
       }),
     ).toEqual({
       legalName: null,
-      tagline: null,
-      about: null,
+      translations: { id: { tagline: null, about: null } },
       phone: null,
       email: null,
       instagramUrl: null,
@@ -58,7 +64,10 @@ describe('update business profile body', () => {
   })
 
   it('keeps line breaks in about', () => {
-    expect(schema.parse({ about: 'Baris satu\r\nBaris dua' }).about).toBe('Baris satu\nBaris dua')
+    expect(
+      schema.parse({ translations: { id: { about: 'Baris satu\r\nBaris dua' } } }).translations?.id
+        ?.about,
+    ).toBe('Baris satu\nBaris dua')
   })
 
   it('accepts social links on the right platform only', () => {

@@ -24,7 +24,7 @@ const MISSING = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 interface ItemBody {
   id: string
   mediaId: string
-  caption: string | null
+  translations: Record<string, { caption: string | null }>
   isPublished: boolean
   sortOrder: number
   media: { url: string } | null
@@ -99,13 +99,13 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
 
     const res = await call('post', '/gallery', {
       mediaId: media.id,
-      caption: '  Mesin   cuci baru ',
+      translations: { id: { caption: '  Mesin   cuci baru ' } },
     })
 
     expect(res.status).toBe(201)
     expect(bodyOf<ItemBody>(res)).toMatchObject({
       mediaId: media.id,
-      caption: 'Mesin cuci baru',
+      translations: { id: { caption: 'Mesin cuci baru' } },
       isPublished: true,
       sortOrder: 4,
     })
@@ -126,7 +126,10 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
 
     const missing = await call('post', '/gallery', { mediaId: MISSING })
     const first = await call('post', '/gallery', { mediaId: media.id })
-    const again = await call('post', '/gallery', { mediaId: media.id, caption: 'Lagi' })
+    const again = await call('post', '/gallery', {
+      mediaId: media.id,
+      translations: { id: { caption: 'Lagi' } },
+    })
 
     expect(missing.status).toBe(400)
     expect(
@@ -140,7 +143,8 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
   it.each([
     ['no media id', {}],
     ['a non-UUID media id', { mediaId: 'abc' }],
-    ['a too long caption', { caption: 'x'.repeat(201) }],
+    ['a too long caption', { translations: { id: { caption: 'x'.repeat(201) } } }],
+    ['captions without the default language', { translations: { en: { caption: 'Shop' } } }],
   ])('rejects %s', async (_case, body) => {
     const media = await createMedia(prisma)
     const { call } = await as()
@@ -161,7 +165,8 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
     await createGalleryItem(prisma, m2.id, { caption: 'Dua', sortOrder: 2, isPublished: false })
     await createGalleryItem(prisma, m3.id, { caption: 'Tiga', sortOrder: 3 })
     const { call } = await as()
-    const captions = (res: { body: unknown }) => bodyOf<ItemBody[]>(res).map((item) => item.caption)
+    const captions = (res: { body: unknown }) =>
+      bodyOf<ItemBody[]>(res).map((item) => item.translations.id?.caption)
 
     expect(captions(await call('get', '/gallery'))).toEqual(['Satu', 'Dua', 'Tiga'])
     expect(captions(await call('get', '/gallery?isPublished=false'))).toEqual(['Dua'])
@@ -175,13 +180,13 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
     const { call } = await as()
 
     const updated = await call('patch', `/gallery/${item.id}`, {
-      caption: null,
+      translations: { id: { caption: null } },
       isPublished: false,
     })
     const swap = await call('patch', `/gallery/${item.id}`, { mediaId: other.id })
 
     expect(bodyOf<ItemBody>(updated)).toMatchObject({
-      caption: null,
+      translations: { id: { caption: null } },
       isPublished: false,
       mediaId: media.id,
     })
@@ -190,7 +195,7 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
       media.id,
     )
     const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE' } })
-    expect(log.metadata).toEqual({ fields: ['caption', 'isPublished'] })
+    expect(log.metadata).toEqual({ fields: ['isPublished'], locales: ['id'] })
     expect((await call('patch', `/gallery/${MISSING}`, { isPublished: true })).status).toBe(404)
     expect((await call('get', `/gallery/${MISSING}`)).status).toBe(404)
   })
@@ -237,7 +242,10 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
     const hiddenMedia = await createMedia(prisma)
     const { call, app } = await as('OWNER')
     const item = bodyOf<ItemBody>(
-      await call('post', '/gallery', { mediaId: media.id, caption: 'Terlihat' }),
+      await call('post', '/gallery', {
+        mediaId: media.id,
+        translations: { id: { caption: 'Terlihat' } },
+      }),
     )
     await call('post', '/gallery', { mediaId: hiddenMedia.id, isPublished: false })
 
@@ -251,5 +259,38 @@ describe.skipIf(!hasTestDatabase)('admin gallery API (Neon test branch)', () => 
 
     await call('patch', `/gallery/${item.id}`, { isPublished: false })
     expect(bodyOf<unknown[]>(await request(app).get('/api/v1/gallery'))).toEqual([])
+  })
+
+  describe('translations', () => {
+    it('gives an item added without captions an empty caption in the default language', async () => {
+      const media = await createMedia(prisma)
+      const { call } = await as()
+
+      const res = await call('post', '/gallery', { mediaId: media.id })
+
+      expect(res.status).toBe(201)
+      expect(bodyOf<ItemBody>(res).translations).toEqual({ id: { caption: null } })
+    })
+
+    it('adds an English caption later and removes it again, never the default one', async () => {
+      const media = await createMedia(prisma)
+      const item = await createGalleryItem(prisma, media.id, { caption: 'Toko' })
+      const { call } = await as()
+
+      const added = await call('patch', `/gallery/${item.id}`, {
+        translations: { en: { caption: 'Shop' } },
+      })
+
+      expect(bodyOf<ItemBody>(added).translations).toEqual({
+        id: { caption: 'Toko' },
+        en: { caption: 'Shop' },
+      })
+      expect((await call('delete', `/gallery/${item.id}/translations/en`)).status).toBe(204)
+      expect((await call('delete', `/gallery/${item.id}/translations/id`)).status).toBe(400)
+      expect((await call('delete', `/gallery/${item.id}/translations/en`)).status).toBe(404)
+      expect(await prisma.galleryItemTranslation.count({ where: { galleryItemId: item.id } })).toBe(
+        1,
+      )
+    })
   })
 })

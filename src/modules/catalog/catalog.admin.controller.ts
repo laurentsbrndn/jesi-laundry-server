@@ -11,6 +11,7 @@ import {
   listCategoriesQuery,
   listServicesQuery,
   reorderServicesBody,
+  translationParams,
   updateCategoryBody,
   updatePriceBody,
   updateServiceBody,
@@ -28,6 +29,7 @@ export const validateUpdateService = validate({ params: idParams, body: updateSe
 export const validateReorderServices = validate({ body: reorderServicesBody })
 export const validateCreatePrice = validate({ params: idParams, body: createPriceBody })
 export const validateUpdatePrice = validate({ params: idParams, body: updatePriceBody })
+export const validateTranslation = validate({ params: translationParams })
 export const validateReorderPrices = validate({ params: idParams, body: reorderBody })
 
 /** `meta.warnings` is only present when there is something to warn about. */
@@ -56,6 +58,11 @@ export function createCatalogAdminController(service: CatalogAdminService) {
     },
     removeCategory: async (req: Request, res: Response): Promise<void> => {
       await service.removeCategory(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removeCategoryTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeCategoryTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorderCategories: async (req: Request, res: Response): Promise<void> => {
@@ -87,6 +94,11 @@ export function createCatalogAdminController(service: CatalogAdminService) {
       await service.removeService(getActor(req, res), validateId.get(res).params.id)
       noContent(res)
     },
+    removeServiceTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeServiceTranslation(getActor(req, res), params.id, params.locale)
+      noContent(res)
+    },
     reorderServices: async (req: Request, res: Response): Promise<void> => {
       const { body } = validateReorderServices.get(res)
       await service.reorderServices(getActor(req, res), body.categoryId, body.ids)
@@ -108,6 +120,11 @@ export function createCatalogAdminController(service: CatalogAdminService) {
     },
     removePrice: async (req: Request, res: Response): Promise<void> => {
       await service.removePrice(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removePriceTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removePriceTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorderPrices: async (req: Request, res: Response): Promise<void> => {

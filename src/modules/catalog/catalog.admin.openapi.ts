@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import { reorderBody } from '../../core/utils/reorder.js'
 import {
+  DELETE_TRANSLATION_NOTE,
   NO_CONTENT,
   SESSION_SECURITY,
   adminDescription,
@@ -12,6 +13,8 @@ import {
   jsonResponse,
   nullableMedia,
   pagedOf,
+  TRANSLATIONS_NOTE,
+  translationsOf,
 } from '../../openapi/common.js'
 import type {
   CategoryAdminDto,
@@ -27,6 +30,7 @@ import {
   listCategoriesQuery,
   listServicesQuery,
   reorderServicesBody,
+  translationParams,
   updateCategoryBody,
   updatePriceBody,
   updateServiceBody,
@@ -36,9 +40,10 @@ export const categoryAdminSchema = describesDto<CategoryAdminDto>()(
   z
     .strictObject({
       id: z.uuid(),
-      name: z.string(),
       slug: z.string(),
-      description: z.string().nullable(),
+      translations: translationsOf(
+        z.strictObject({ name: z.string(), description: z.string().nullable() }),
+      ),
       isActive: z.boolean(),
       sortOrder: z.int(),
       serviceCount: z.int().min(0),
@@ -53,13 +58,14 @@ export const priceAdminSchema = describesDto<PriceAdminDto>()(
     .strictObject({
       id: z.uuid(),
       serviceId: z.uuid(),
-      label: z.string(),
+      translations: translationsOf(
+        z.strictObject({ label: z.string(), note: z.string().nullable() }),
+      ),
       unit: z.string().meta({ description: 'KG, ITEM, PAIR, SQUARE_METER, or SET.' }),
       price: z.int().meta({ description: 'Integer Rupiah; 0 means free.' }),
       isStartingPrice: z.boolean(),
       minQuantity: z.number().nullable(),
       turnaroundHours: z.int().nullable(),
-      note: z.string().nullable(),
       isActive: z.boolean(),
       sortOrder: z.int(),
       createdAt: z.iso.datetime(),
@@ -75,14 +81,18 @@ export const serviceAdminSchema = describesDto<ServiceAdminDto>()(
       categoryId: z.uuid(),
       category: z.strictObject({
         id: z.uuid(),
-        name: z.string(),
+        name: z.string().meta({ description: 'In the default language.' }),
         slug: z.string(),
         isActive: z.boolean(),
       }),
-      name: z.string(),
       slug: z.string(),
-      summary: z.string(),
-      description: z.string().nullable(),
+      translations: translationsOf(
+        z.strictObject({
+          name: z.string(),
+          summary: z.string(),
+          description: z.string().nullable(),
+        }),
+      ),
       imageId: z.uuid().nullable(),
       image: nullableMedia,
       isFeatured: z.boolean(),
@@ -128,8 +138,7 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       summary: 'Create a category',
       description: adminDescription(STAFF, {
         write: true,
-        extra:
-          'The slug is generated from the name and made unique; a supplied slug that is taken is 409.',
+        extra: `The slug is generated from the default-language name and made unique; a supplied slug that is taken is 409. ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestBody: { content: { 'application/json': { schema: createCategoryBody } } },
@@ -169,8 +178,7 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       summary: 'Change a category',
       description: adminDescription(STAFF, {
         write: true,
-        extra:
-          'Deactivating a category hides its services from the public API without changing them.',
+        extra: `Deactivating a category hides its services from the public API without changing them. ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -219,7 +227,7 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
         write: true,
         extra:
           'Prices are added afterwards with POST /admin/services/{id}/prices. The category and the image ' +
-          `must exist (400 on the field). ${NO_PRICE_WARNING}`,
+          `must exist (400 on the field). ${NO_PRICE_WARNING} ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestBody: { content: { 'application/json': { schema: createServiceBody } } },
@@ -265,7 +273,9 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       summary: 'Change a service',
       description: adminDescription(STAFF, {
         write: true,
-        extra: 'Changing `categoryId` moves it to the end of the new category. ' + NO_PRICE_WARNING,
+        extra:
+          'Changing `categoryId` moves it to the end of the new category. ' +
+          `${NO_PRICE_WARNING} ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -309,8 +319,8 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       description: adminDescription(STAFF, {
         write: true,
         extra:
-          'The label must be unique within the service, ignoring letter case (409). A price of 0 means ' +
-          'free. `minQuantity` is above 0; `turnaroundHours` is 1 to 8760.',
+          'The label must be unique within the service per language, ignoring letter case (409). A price of 0 means ' +
+          `free. \`minQuantity\` is above 0; \`turnaroundHours\` is 1 to 8760. ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -343,8 +353,7 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       summary: 'Change a price variant',
       description: adminDescription(STAFF, {
         write: true,
-        extra:
-          'Deactivating the last active price of an active service is saved with a `meta.warnings` entry.',
+        extra: `Deactivating the last active price of an active service is saved with a \`meta.warnings\` entry. ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -361,6 +370,39 @@ export const catalogAdminPaths: ZodOpenApiPathsObject = {
       description: adminDescription(STAFF, { write: true }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
+    },
+  },
+  '/admin/service-categories/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deleteServiceCategoryTranslation',
+      tags: ['Catalog (admin)'],
+      summary: 'Delete one language of a category',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
+    },
+  },
+  '/admin/services/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deleteServiceTranslation',
+      tags: ['Catalog (admin)'],
+      summary: 'Delete one language of a service',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
+    },
+  },
+  '/admin/service-prices/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deletePriceTranslation',
+      tags: ['Catalog (admin)'],
+      summary: 'Delete one language of a price',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
       responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
     },
   },

@@ -13,7 +13,7 @@ Contents
 7. [Media upload flow](#7-media-upload-flow)
 8. [Locations and Google Maps](#8-locations-and-google-maps)
 9. [Data conventions](#9-data-conventions)
-10. [Language support (limitation)](#10-language-support-limitation)
+10. [Languages](#10-languages)
 11. [Missing or undecided](#11-missing-or-undecided)
 
 ---
@@ -203,6 +203,17 @@ A role violation is `403 FORBIDDEN` (without the Origin message). Hide the corre
 
 All are `GET` except the inquiry form (section 6). No authentication.
 
+### Choosing the language (`?lang=`)
+
+- **Always send `?lang=<code>` on public `GET`s that carry text** (`/site`, `/site/structured-data`, `/outlets`, `/service-categories`, `/services`, `/testimonials`, `/gallery`, `/faqs`, `/promotions`). The codes come from `GET /locales` (`id` and `en` today). Without `lang` the API answers in the default language (`id`).
+- **The API ignores the `Accept-Language` header completely.** One URL is always one language, so the CDN caches every URL (including its `?lang=`) on its own, with no `Vary`. A frontend that relies on the browser's language header instead of sending `?lang=` would get Indonesian everywhere.
+- A code that is not supported (`?lang=fr`, `?lang=`, `?lang=EN`, `?lang=en-US`) answers `400 VALIDATION_ERROR` with `details[0].path` `query.lang`. Codes are lowercase and exact.
+- Language dependent responses carry `meta.locale` (the language of the texts) and `meta.fallback`. Paginated lists keep their page numbers in the same `meta`.
+- **Fallback.** The default language exists for every item; other languages may be missing. When the requested language has no translation for an item, that item is shown in the default language and gets `fallback: true`; `meta.fallback` is `true` when at least one item in the response fell back. Fallback is per item (all texts of one item come from one language, except that a service also flags a fallback in its category or price labels). A fully translated response has `fallback: false` everywhere. Show a "not available in English yet" hint, or nothing, as you prefer.
+- Non-text parts never change with the language: slugs, prices, numbers, URLs, phone numbers, coordinates, images, outlet names and addresses, service area names, the customer name of a testimonial, and the business `name`/`legalName`.
+- Error `message`s stay in English and `error.code` stays stable in every language: translate them in the frontend from `error.code` and `details[].path`.
+- The inquiry notification email to the owner is always in the default language.
+
 ### Caching, conditional requests, pagination
 
 - Every public `GET` (except `/health`) is sent with
@@ -216,9 +227,10 @@ All are `GET` except the inquiry form (section 6). No authentication.
 
 ### Endpoint table
 
-| Method | Path                    | Params                                                                      | Response `data`                                                                                                           | Paginated | Order                                 |
+| Method | Path                    | Params (all text endpoints also take `lang`)                                | Response `data`                                                                                                           | Paginated | Order                                 |
 | ------ | ----------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------- |
 | GET    | `/health`               | none                                                                        | `{ status: "ok" \| "degraded", db: "up" \| "down" }`. Always `200`, even when the DB is down. No-store, not rate limited. | no        | n/a                                   |
+| GET    | `/locales`              | none                                                                        | `{ default: "id", supported: [{ code, name }] }`. Not language dependent.                                                 | no        | `supported` list order                |
 | GET    | `/site`                 | none                                                                        | Homepage bundle (below). `404` until the business profile exists.                                                         | no        | n/a                                   |
 | GET    | `/site/structured-data` | none                                                                        | schema.org `LocalBusiness` JSON-LD object. `404` until the profile exists.                                                | no        | n/a                                   |
 | GET    | `/outlets`              | none                                                                        | Array of outlets (active only).                                                                                           | no        | primary first, then `sortOrder`, name |
@@ -255,6 +267,7 @@ type ServiceCard = {
   image: Media | null
   prices: Price[] // active prices only
   category?: { name: string; slug: string } // present in /services and /services/{slug}, not inside /service-categories
+  fallback?: boolean // top-level items only (see "Choosing the language"); not on cards nested in /service-categories
 }
 type Outlet = {
   name: string
@@ -290,12 +303,12 @@ type Outlet = {
 ```
 
 - `/outlets/{slug}`: `Outlet & { serviceAreas: { name: string; deliveryFee: number; freeDeliveryMinOrder: number | null }[] }` (both amounts in Rupiah).
-- `/service-categories`: `{ name, slug, description: string | null, services: ServiceCard[] }[]`.
+- `/service-categories`: `{ name, slug, description: string | null, services: ServiceCard[], fallback }[]`.
 - `/services/{slug}`: `ServiceCard & { description: string | null }`.
-- `/testimonials`: `{ id, customerName, customerLabel: string | null, rating: 1..5, content, avatar: Media | null, service: { name, slug } | null }[]`.
-- `/gallery`: `{ id, caption: string | null, image: Media }[]`.
-- `/faqs`: `{ id, question, answer }[]`.
-- `/promotions`: `{ title, slug, description: string | null, badgeText: string | null, terms: string | null, startsAt, endsAt, image: Media | null }[]` (timestamps are UTC ISO 8601).
+- `/testimonials`: `{ id, customerName, customerLabel: string | null, rating: 1..5, content, avatar: Media | null, service: { name, slug } | null, fallback }[]`.
+- `/gallery`: `{ id, caption: string | null, image: Media, fallback }[]`.
+- `/faqs`: `{ id, question, answer, fallback }[]`.
+- `/promotions`: `{ title, slug, description: string | null, badgeText: string | null, terms: string | null, startsAt, endsAt, image: Media | null, fallback }[]` (timestamps are UTC ISO 8601).
 - `/site`:
 
 ```ts
@@ -308,6 +321,7 @@ type Outlet = {
     foundedYear: number | null; timezone: string
     seo: { title: string | null; description: string | null }
     logo: Media | null; ogImage: Media | null
+    fallback: boolean
   }
   primaryOutlet: Outlet | null
   featuredServices: ServiceCard[]      // up to 8
@@ -319,12 +333,13 @@ type Outlet = {
 
 This sketch is condensed from `docs/openapi.json` (`GET /site`); generate types from the contract rather than copying it.
 
-- An outlet's `contact.phone` and `contact.whatsappUrl` fall back to the business profile values when the outlet has none of its own.
+- An outlet's `contact.phone` and `contact.whatsappUrl` fall back to the business profile values when the outlet has none of its own. The language only affects the greeting text inside `whatsappUrl`; an outlet also has a `fallback` flag for that greeting.
+- `/site/structured-data` answers `{ data: <JSON-LD>, meta: { locale, fallback: false } }`.
 
 ### Example
 
 ```http
-GET /api/v1/services?category=cuci-kiloan&featured=true&page=1&pageSize=12
+GET /api/v1/services?category=cuci-kiloan&featured=true&page=1&pageSize=12&lang=en
 ```
 
 ```json
@@ -352,10 +367,18 @@ GET /api/v1/services?category=cuci-kiloan&featured=true&page=1&pageSize=12
           "note": null
         }
       ],
-      "category": { "name": "Kiloan", "slug": "kiloan" }
+      "category": { "name": "By the Kilo", "slug": "kiloan" },
+      "fallback": false
     }
   ],
-  "meta": { "page": 1, "pageSize": 12, "total": 1, "totalPages": 1 }
+  "meta": {
+    "page": 1,
+    "pageSize": 12,
+    "total": 1,
+    "totalPages": 1,
+    "locale": "en",
+    "fallback": false
+  }
 }
 ```
 
@@ -374,7 +397,8 @@ General rules for everything below:
 - `PATCH` is partial: send only the fields to change. For nullable optional fields, `null` (or `""` where stated) clears the value.
 - Creates answer `201`, updates `200` (the full updated resource, possibly with `meta.warnings`), deletes and reorders `204`.
 - Admin DTOs add `id`, `isActive`/`isPublished`, `sortOrder`, `createdAt`, `updatedAt`, and `…Id` fields next to expanded `image`/`photo`/`avatar` objects (`{ url, width, height, altText }`). The full shapes are in the contract.
-- Slugs: omit `slug` on create and the server generates it from the name/title and makes it unique (`-2`, `-3`). A supplied slug that is taken is `409`.
+- Slugs: omit `slug` on create and the server generates it from the **default-language** name/title and makes it unique (`-2`, `-3`). A supplied slug that is taken is `409`. There is one slug per entity, the same in every language.
+- **Texts live in `translations`** (next to the non-text fields). See "Writing translations" below.
 
 ### Reordering (all `…/reorder` endpoints)
 
@@ -383,31 +407,59 @@ General rules for everything below:
 - `PATCH /services/reorder` also needs `categoryId`, and every id must be a service of that category.
 - `PATCH /outlets/{id}/service-areas/reorder` and `PATCH /services/{id}/prices/reorder`: every id must belong to the outlet/service in the path.
 
+### Writing translations
+
+Every entity with visitor-facing text (business profile, service categories, services, prices, testimonials, gallery items, FAQs, promotions) returns and accepts a `translations` map: language code to that language's texts.
+
+```json
+// POST /faqs
+{
+  "isPublished": true,
+  "translations": {
+    "id": { "question": "Apakah ada antar-jemput?", "answer": "Ada." },
+    "en": { "question": "Do you offer pickup?", "answer": "Yes." }
+  }
+}
+```
+
+- **Reading** (`GET` and every response) returns **all** stored languages: `"translations": { "id": { … }, "en": { … } }`. The plain text fields (`name`, `question`, …) no longer exist at the top level. Where an admin response names a related row (`service.name` in a testimonial or inquiry, `category.name` in a service), it is the default-language name.
+- **Creating**: `translations` must contain the **default language** (`id`) and may contain any other supported language. A key that is not in `GET /locales` is `400` (`details[].path` `body.translations.<code>`). The only exception is the gallery, where `translations` is optional on create: without it the item gets an empty `id` caption.
+- **Updating** (`PATCH`): send only the languages to write; each one is created or updated, other languages stay as they are. Inside a language, the required texts (for example `name` and `summary` of a service) must be sent; an omitted optional text keeps its value and `null` clears it. The default language can be updated but never removed.
+- **Everything is one transaction**, together with the audit row: if any part fails nothing is saved. The audit entry records which languages were written (`metadata.locales`), never the texts.
+- **Deleting one language**: `DELETE …/{id}/translations/{locale}` answers `204`; `400` for the default language (or an unsupported code), `404` for a missing entity or a language that has no translation. The business profile uses `DELETE /site/translations/{locale}` (OWNER only). Deleting the entity deletes all its translations.
+- Text search (`q`) in admin lists looks in all languages. Public lists are ordered by `sortOrder` then slug (never by name); use the `…/reorder` endpoints to arrange them. Price labels must be unique within one service **per language** (`409`).
+- The limits of each text (for example `name` 2 to 100) are the same as before and apply to every language.
+
 ### Auth
 
 See section 3.
 
 ### Business profile (OWNER only)
 
-| Method | Path    | Params | Body / notes                                                                                                         | Response                     | Errors             |
-| ------ | ------- | ------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------ |
-| GET    | `/site` | none   | Returns the profile as stored (including `whatsappGreeting`, `metaTitle`, `metaDescription`, `logoId`, `ogImageId`). | `200`; `404` until it exists | 401, 403, 404      |
-| PATCH  | `/site` | none   | Creates the profile when missing (then `name` and `whatsappNumber` are required and can never be cleared).           | `200` profile                | 400, 401, 403, 413 |
+| Method | Path    | Params | Body / notes                                                                                                                                                                 | Response                     | Errors             |
+| ------ | ------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------ |
+| GET    | `/site` | none   | Returns the profile as stored, with all `translations` (`tagline`, `about`, `whatsappGreeting`, `metaTitle`, `metaDescription`) and `logoId`, `ogImageId`.                   | `200`; `404` until it exists | 401, 403, 404      |
+| PATCH  | `/site` | none   | Creates the profile when missing (then `name`, `whatsappNumber`, and the default language in `translations` are required; `name` and `whatsappNumber` can never be cleared). | `200` profile                | 400, 401, 403, 413 |
 
 ```json
 {
   "name": "Jesi Laundry",
-  "tagline": "Bersih, wangi, tepat waktu",
-  "about": "…",
+  "translations": {
+    "id": {
+      "tagline": "Bersih, wangi, tepat waktu",
+      "about": "…",
+      "whatsappGreeting": "Halo Jesi Laundry, saya ingin bertanya…",
+      "metaTitle": "Jesi Laundry",
+      "metaDescription": "…"
+    },
+    "en": { "tagline": "Clean, fresh, on time" }
+  },
   "whatsappNumber": "081234567890",
-  "whatsappGreeting": "Halo Jesi Laundry, saya ingin bertanya…",
   "phone": "0274123456",
   "email": "halo@example.id",
   "instagramUrl": "https://www.instagram.com/jesilaundry",
   "foundedYear": 2018,
   "timezone": "Asia/Jakarta",
-  "metaTitle": "Jesi Laundry",
-  "metaDescription": "…",
   "logoId": "<media uuid>",
   "ogImageId": null
 }
@@ -486,78 +538,93 @@ Operating hours body, exactly seven entries, one per day (`1` = Monday … `7` =
 
 ### Catalog (OWNER and EDITOR)
 
-| Method | Path                            | Params / filters                                                | Body                                       | Response / notes                                                                                           | Errors             |
-| ------ | ------------------------------- | --------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------ |
-| GET    | `/service-categories`           | `page`, `pageSize`, `q`, `isActive`                             | none                                       | Paginated categories with `serviceCount`                                                                   | 400                |
-| POST   | `/service-categories`           | none                                                            | `{ name, slug?, description?, isActive? }` | `201`                                                                                                      | 400, 409, 413      |
-| PATCH  | `/service-categories/reorder`   | none                                                            | `{ ids }`                                  | `204`                                                                                                      | 400, 413           |
-| GET    | `/service-categories/{id}`      | path `id`                                                       | none                                       | `200`                                                                                                      | 400, 404           |
-| PATCH  | `/service-categories/{id}`      | path `id`                                                       | partial                                    | `200`. Deactivating hides its services from the public API without changing them.                          | 400, 404, 409, 413 |
-| DELETE | `/service-categories/{id}`      | path `id`                                                       | none                                       | `204`. `409` while it still has services (`details` lists up to 50). Deactivate instead.                   | 400, 404, 409      |
-| GET    | `/services`                     | `page`, `pageSize`, `q`, `categoryId`, `isActive`, `isFeatured` | none                                       | Paginated, ordered by category then service order; each with `activePriceCount`                            | 400                |
-| POST   | `/services`                     | none                                                            | service fields                             | `201` (+ warning when active without an active price). Category and image must exist (`400` on the field). | 400, 409, 413      |
-| PATCH  | `/services/reorder`             | none                                                            | `{ ids, categoryId }`                      | `204`                                                                                                      | 400, 404, 413      |
-| GET    | `/services/{id}`                | path `id`                                                       | none                                       | Service with **all** prices (inactive included)                                                            | 400, 404           |
-| PATCH  | `/services/{id}`                | path `id`                                                       | partial                                    | `200`. Changing `categoryId` moves it to the end of the new category.                                      | 400, 404, 409, 413 |
-| DELETE | `/services/{id}`                | path `id`                                                       | none                                       | `204`. Prices go with it; testimonials and inquiries keep their rows with the service cleared.             | 400, 404           |
-| GET    | `/services/{id}/prices`         | path `id`                                                       | none                                       | Array (not paginated), active or not                                                                       | 400, 404           |
-| POST   | `/services/{id}/prices`         | path `id`                                                       | price fields                               | `201`. Label unique within the service, ignoring case (`409`).                                             | 400, 404, 409, 413 |
-| PATCH  | `/services/{id}/prices/reorder` | path `id`                                                       | `{ ids }`                                  | `204`                                                                                                      | 400, 404, 413      |
-| PATCH  | `/service-prices/{id}`          | path `id`                                                       | partial                                    | `200` (+ warning when deactivating the last active price of an active service)                             | 400, 404, 409, 413 |
-| DELETE | `/service-prices/{id}`          | path `id`                                                       | none                                       | `204`                                                                                                      | 400, 404           |
+| Method | Path                                             | Params / filters                                                | Body                                 | Response / notes                                                                                           | Errors             |
+| ------ | ------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------ |
+| GET    | `/service-categories`                            | `page`, `pageSize`, `q`, `isActive`                             | none                                 | Paginated categories with `serviceCount`                                                                   | 400                |
+| POST   | `/service-categories`                            | none                                                            | `{ translations, slug?, isActive? }` | `201`                                                                                                      | 400, 409, 413      |
+| PATCH  | `/service-categories/reorder`                    | none                                                            | `{ ids }`                            | `204`                                                                                                      | 400, 413           |
+| GET    | `/service-categories/{id}`                       | path `id`                                                       | none                                 | `200`                                                                                                      | 400, 404           |
+| PATCH  | `/service-categories/{id}`                       | path `id`                                                       | partial                              | `200`. Deactivating hides its services from the public API without changing them.                          | 400, 404, 409, 413 |
+| DELETE | `/service-categories/{id}`                       | path `id`                                                       | none                                 | `204`. `409` while it still has services (`details` lists up to 50). Deactivate instead.                   | 400, 404, 409      |
+| DELETE | `/service-categories/{id}/translations/{locale}` | path `id`, `locale`                                             | none                                 | `204`. `400` for the default language.                                                                     | 400, 404           |
+| GET    | `/services`                                      | `page`, `pageSize`, `q`, `categoryId`, `isActive`, `isFeatured` | none                                 | Paginated, ordered by category then service order; each with `activePriceCount`                            | 400                |
+| POST   | `/services`                                      | none                                                            | service fields                       | `201` (+ warning when active without an active price). Category and image must exist (`400` on the field). | 400, 409, 413      |
+| PATCH  | `/services/reorder`                              | none                                                            | `{ ids, categoryId }`                | `204`                                                                                                      | 400, 404, 413      |
+| GET    | `/services/{id}`                                 | path `id`                                                       | none                                 | Service with **all** prices (inactive included)                                                            | 400, 404           |
+| PATCH  | `/services/{id}`                                 | path `id`                                                       | partial                              | `200`. Changing `categoryId` moves it to the end of the new category.                                      | 400, 404, 409, 413 |
+| DELETE | `/services/{id}`                                 | path `id`                                                       | none                                 | `204`. Prices go with it; testimonials and inquiries keep their rows with the service cleared.             | 400, 404           |
+| DELETE | `/services/{id}/translations/{locale}`           | path `id`, `locale`                                             | none                                 | `204`. `400` for the default language.                                                                     | 400, 404           |
+| GET    | `/services/{id}/prices`                          | path `id`                                                       | none                                 | Array (not paginated), active or not                                                                       | 400, 404           |
+| POST   | `/services/{id}/prices`                          | path `id`                                                       | price fields                         | `201`. Label unique within the service, ignoring case (`409`).                                             | 400, 404, 409, 413 |
+| PATCH  | `/services/{id}/prices/reorder`                  | path `id`                                                       | `{ ids }`                            | `204`                                                                                                      | 400, 404, 413      |
+| PATCH  | `/service-prices/{id}`                           | path `id`                                                       | partial                              | `200` (+ warning when deactivating the last active price of an active service)                             | 400, 404, 409, 413 |
+| DELETE | `/service-prices/{id}`                           | path `id`                                                       | none                                 | `204`                                                                                                      | 400, 404           |
+| DELETE | `/service-prices/{id}/translations/{locale}`     | path `id`, `locale`                                             | none                                 | `204`. `400` for the default language.                                                                     | 400, 404           |
 
 Bodies:
 
 ```json
 // POST /service-categories
-{ "name": "Cuci Kiloan", "description": "Cuci, kering, setrika per kilo", "isActive": true }
+{
+  "isActive": true,
+  "translations": {
+    "id": { "name": "Cuci Kiloan", "description": "Cuci, kering, setrika per kilo" },
+    "en": { "name": "Wash by the Kilo" }
+  }
+}
 
 // POST /services
 {
   "categoryId": "<category uuid>",
-  "name": "Cuci Setrika",
-  "summary": "Bersih dan rapi dalam 2 hari",
-  "description": "…",
   "imageId": "<media uuid>",
   "isFeatured": false,
-  "isActive": true
+  "isActive": true,
+  "translations": {
+    "id": { "name": "Cuci Setrika", "summary": "Bersih dan rapi dalam 2 hari", "description": "…" },
+    "en": { "name": "Wash and Iron", "summary": "Clean and neat in 2 days" }
+  }
 }
 
 // POST /services/{id}/prices
 {
-  "label": "Reguler 2 hari",
   "unit": "KG",
   "price": 7000,
   "isStartingPrice": false,
   "minQuantity": 3,
   "turnaroundHours": 48,
-  "note": "Minimal 3 kg",
-  "isActive": true
+  "isActive": true,
+  "translations": {
+    "id": { "label": "Reguler 2 hari", "note": "Minimal 3 kg" },
+    "en": { "label": "Regular 2 days", "note": "Minimum 3 kg" }
+  }
 }
 ```
 
-Limits: category `name` 2 to 100, `description` ≤ 500; service `name` 2 to 100, `summary` 1 to 200, `description` ≤ 5000; price `label` 2 to 100, `unit` one of `KG | ITEM | PAIR | SQUARE_METER | SET`, `price` integer 0 to 100,000,000 (0 means free), `minQuantity` > 0 and ≤ 10000 (decimals allowed), `turnaroundHours` integer 1 to 8760, `note` ≤ 200.
+Limits (per language): category `name` 2 to 100, `description` ≤ 500; service `name` 2 to 100, `summary` 1 to 200, `description` ≤ 5000; price `label` 2 to 100, `unit` one of `KG | ITEM | PAIR | SQUARE_METER | SET`, `price` integer 0 to 100,000,000 (0 means free), `minQuantity` > 0 and ≤ 10000 (decimals allowed), `turnaroundHours` integer 1 to 8760, `note` ≤ 200.
 
 ### Testimonials (OWNER and EDITOR)
 
 There is **no public submission form**; testimonials are entered here.
 
-| Method | Path                        | Params / filters                                                                               | Body               | Response / notes                                                       | Errors        |
-| ------ | --------------------------- | ---------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------- | ------------- |
-| GET    | `/testimonials`             | `page`, `pageSize`, `q`, `status` (`PENDING`/`APPROVED`/`REJECTED`), `isFeatured`, `serviceId` | none               | Paginated, every status                                                | 400           |
-| POST   | `/testimonials`             | none                                                                                           | testimonial fields | `201`. `status` defaults to `APPROVED`. Service and avatar must exist. | 400, 413      |
-| PATCH  | `/testimonials/reorder`     | none                                                                                           | `{ ids }`          | `204`                                                                  | 400, 413      |
-| GET    | `/testimonials/{id}`        | path `id`                                                                                      | none               | `200`                                                                  | 400, 404      |
-| PATCH  | `/testimonials/{id}`        | path `id`                                                                                      | partial content    | `200`. Status is **not** changed here.                                 | 400, 404, 413 |
-| DELETE | `/testimonials/{id}`        | path `id`                                                                                      | none               | `204`                                                                  | 400, 404      |
-| PATCH  | `/testimonials/{id}/status` | path `id`                                                                                      | `{ status }`       | `200`. Any status can move to any other.                               | 400, 404, 413 |
+| Method | Path                                       | Params / filters                                                                               | Body               | Response / notes                                                       | Errors        |
+| ------ | ------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------- | ------------- |
+| GET    | `/testimonials`                            | `page`, `pageSize`, `q`, `status` (`PENDING`/`APPROVED`/`REJECTED`), `isFeatured`, `serviceId` | none               | Paginated, every status                                                | 400           |
+| POST   | `/testimonials`                            | none                                                                                           | testimonial fields | `201`. `status` defaults to `APPROVED`. Service and avatar must exist. | 400, 413      |
+| PATCH  | `/testimonials/reorder`                    | none                                                                                           | `{ ids }`          | `204`                                                                  | 400, 413      |
+| GET    | `/testimonials/{id}`                       | path `id`                                                                                      | none               | `200`                                                                  | 400, 404      |
+| PATCH  | `/testimonials/{id}`                       | path `id`                                                                                      | partial content    | `200`. Status is **not** changed here.                                 | 400, 404, 413 |
+| DELETE | `/testimonials/{id}`                       | path `id`                                                                                      | none               | `204`                                                                  | 400, 404      |
+| DELETE | `/testimonials/{id}/translations/{locale}` | path `id`, `locale`                                                                            | none               | `204`. `400` for the default language.                                 | 400, 404      |
+| PATCH  | `/testimonials/{id}/status`                | path `id`                                                                                      | `{ status }`       | `200`. Any status can move to any other.                               | 400, 404, 413 |
 
 ```json
 {
   "customerName": "Budi Santoso",
-  "customerLabel": "Pelanggan sejak 2022",
   "rating": 5,
-  "content": "Cepat dan rapi.",
+  "translations": {
+    "id": { "customerLabel": "Pelanggan sejak 2022", "content": "Cepat dan rapi." },
+    "en": { "customerLabel": "Customer since 2022", "content": "Fast and neat." }
+  },
   "avatarId": null,
   "serviceId": "<service uuid>",
   "isFeatured": true,
@@ -565,51 +632,59 @@ There is **no public submission form**; testimonials are entered here.
 }
 ```
 
-`customerName` 2 to 100, `customerLabel` ≤ 100, `rating` integer 1 to 5, `content` 1 to 1000.
+`customerName` 2 to 100 (a name, not translated), `customerLabel` ≤ 100, `rating` integer 1 to 5, `content` 1 to 1000.
 
 ### Gallery (OWNER and EDITOR)
 
-| Method | Path               | Params / filters                  | Body                                  | Response / notes                                                                               | Errors        |
-| ------ | ------------------ | --------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------- |
-| GET    | `/gallery`         | `page`, `pageSize`, `isPublished` | none                                  | Paginated; items hold `mediaId` and `media`                                                    | 400           |
-| POST   | `/gallery`         | none                              | `{ mediaId, caption?, isPublished? }` | `201`. `mediaId` must be registered media (`400`), and can appear in the gallery once (`409`). | 400, 409, 413 |
-| PATCH  | `/gallery/reorder` | none                              | `{ ids }`                             | `204`                                                                                          | 400, 413      |
-| GET    | `/gallery/{id}`    | path `id`                         | none                                  | `200`                                                                                          | 400, 404      |
-| PATCH  | `/gallery/{id}`    | path `id`                         | `{ caption?, isPublished? }`          | `200`. The image cannot be swapped: delete and add a new item.                                 | 400, 404, 413 |
-| DELETE | `/gallery/{id}`    | path `id`                         | none                                  | `204`. Only the gallery row is removed; the image stays in the media library.                  | 400, 404      |
+| Method | Path                                  | Params / filters                  | Body                                       | Response / notes                                                                               | Errors        |
+| ------ | ------------------------------------- | --------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------- |
+| GET    | `/gallery`                            | `page`, `pageSize`, `isPublished` | none                                       | Paginated; items hold `mediaId` and `media`                                                    | 400           |
+| POST   | `/gallery`                            | none                              | `{ mediaId, translations?, isPublished? }` | `201`. `mediaId` must be registered media (`400`), and can appear in the gallery once (`409`). | 400, 409, 413 |
+| PATCH  | `/gallery/reorder`                    | none                              | `{ ids }`                                  | `204`                                                                                          | 400, 413      |
+| GET    | `/gallery/{id}`                       | path `id`                         | none                                       | `200`                                                                                          | 400, 404      |
+| PATCH  | `/gallery/{id}`                       | path `id`                         | `{ translations?, isPublished? }`          | `200`. The image cannot be swapped: delete and add a new item.                                 | 400, 404, 413 |
+| DELETE | `/gallery/{id}`                       | path `id`                         | none                                       | `204`. Only the gallery row is removed; the image stays in the media library.                  | 400, 404      |
+| DELETE | `/gallery/{id}/translations/{locale}` | path `id`, `locale`               | none                                       | `204`. `400` for the default language.                                                         | 400, 404      |
 
-`caption` 1 to 200 characters or `null`.
+`translations: { id: { caption: "…" }, en: { caption: "…" } }`; each `caption` is 1 to 200 characters or `null`.
 
 ### FAQs (OWNER and EDITOR)
 
-| Method | Path            | Params / filters                       | Body                                 | Response  | Errors        |
-| ------ | --------------- | -------------------------------------- | ------------------------------------ | --------- | ------------- |
-| GET    | `/faqs`         | `page`, `pageSize`, `q`, `isPublished` | none                                 | Paginated | 400           |
-| POST   | `/faqs`         | none                                   | `{ question, answer, isPublished? }` | `201`     | 400, 413      |
-| PATCH  | `/faqs/reorder` | none                                   | `{ ids }`                            | `204`     | 400, 413      |
-| GET    | `/faqs/{id}`    | path `id`                              | none                                 | `200`     | 400, 404      |
-| PATCH  | `/faqs/{id}`    | path `id`                              | partial                              | `200`     | 400, 404, 413 |
-| DELETE | `/faqs/{id}`    | path `id`                              | none                                 | `204`     | 400, 404      |
+| Method | Path                               | Params / filters                       | Body                             | Response                               | Errors        |
+| ------ | ---------------------------------- | -------------------------------------- | -------------------------------- | -------------------------------------- | ------------- |
+| GET    | `/faqs`                            | `page`, `pageSize`, `q`, `isPublished` | none                             | Paginated                              | 400           |
+| POST   | `/faqs`                            | none                                   | `{ translations, isPublished? }` | `201`                                  | 400, 413      |
+| PATCH  | `/faqs/reorder`                    | none                                   | `{ ids }`                        | `204`                                  | 400, 413      |
+| GET    | `/faqs/{id}`                       | path `id`                              | none                             | `200`                                  | 400, 404      |
+| PATCH  | `/faqs/{id}`                       | path `id`                              | partial                          | `200`                                  | 400, 404, 413 |
+| DELETE | `/faqs/{id}`                       | path `id`                              | none                             | `204`                                  | 400, 404      |
+| DELETE | `/faqs/{id}/translations/{locale}` | path `id`, `locale`                    | none                             | `204`. `400` for the default language. | 400, 404      |
 
-`question` 5 to 300, `answer` 1 to 5000.
+`question` 5 to 300, `answer` 1 to 5000 (per language).
 
 ### Promotions (OWNER and EDITOR)
 
-| Method | Path                  | Params / filters                                                                        | Body             | Response / notes                                                                  | Errors        |
-| ------ | --------------------- | --------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- | ------------- |
-| GET    | `/promotions`         | `page`, `pageSize`, `q`, `isActive`, `state` (`running`/`scheduled`/`ended`/`inactive`) | none             | Paginated; each item has a computed `state` (same windows as the public API)      | 400           |
-| POST   | `/promotions`         | none                                                                                    | promotion fields | `201` (+ warning if it has already ended)                                         | 400, 409, 413 |
-| PATCH  | `/promotions/reorder` | none                                                                                    | `{ ids }`        | `204`                                                                             | 400, 413      |
-| GET    | `/promotions/{id}`    | path `id`                                                                               | none             | `200`                                                                             | 400, 404      |
-| PATCH  | `/promotions/{id}`    | path `id`                                                                               | partial          | `200`. A single date is checked against the stored other one (`400` on `endsAt`). | 400, 404, 413 |
-| DELETE | `/promotions/{id}`    | path `id`                                                                               | none             | `204`                                                                             | 400, 404      |
+| Method | Path                                     | Params / filters                                                                        | Body             | Response / notes                                                                  | Errors        |
+| ------ | ---------------------------------------- | --------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- | ------------- |
+| GET    | `/promotions`                            | `page`, `pageSize`, `q`, `isActive`, `state` (`running`/`scheduled`/`ended`/`inactive`) | none             | Paginated; each item has a computed `state` (same windows as the public API)      | 400           |
+| POST   | `/promotions`                            | none                                                                                    | promotion fields | `201` (+ warning if it has already ended)                                         | 400, 409, 413 |
+| PATCH  | `/promotions/reorder`                    | none                                                                                    | `{ ids }`        | `204`                                                                             | 400, 413      |
+| GET    | `/promotions/{id}`                       | path `id`                                                                               | none             | `200`                                                                             | 400, 404      |
+| PATCH  | `/promotions/{id}`                       | path `id`                                                                               | partial          | `200`. A single date is checked against the stored other one (`400` on `endsAt`). | 400, 404, 413 |
+| DELETE | `/promotions/{id}`                       | path `id`                                                                               | none             | `204`                                                                             | 400, 404      |
+| DELETE | `/promotions/{id}/translations/{locale}` | path `id`, `locale`                                                                     | none             | `204`. `400` for the default language.                                            | 400, 404      |
 
 ```json
 {
-  "title": "Diskon Akhir Tahun",
-  "description": "Diskon 10% untuk semua layanan kiloan",
-  "badgeText": "Diskon 10%",
-  "terms": "Berlaku untuk pelanggan baru.",
+  "translations": {
+    "id": {
+      "title": "Diskon Akhir Tahun",
+      "description": "Diskon 10% untuk semua layanan kiloan",
+      "badgeText": "Diskon 10%",
+      "terms": "Berlaku untuk pelanggan baru."
+    },
+    "en": { "title": "Year-end Discount", "badgeText": "10% off" }
+  },
   "imageId": "<media uuid>",
   "startsAt": "2026-12-01T00:00:00+07:00",
   "endsAt": "2026-12-31T23:59:59+07:00",
@@ -617,7 +692,7 @@ There is **no public submission form**; testimonials are entered here.
 }
 ```
 
-`startsAt`/`endsAt` are ISO 8601 date-times with `Z` or an offset (a bare date is rejected), and `endsAt` must be after `startsAt`. `title` 3 to 120, `badgeText` ≤ 40, `description` and `terms` ≤ 5000.
+`startsAt`/`endsAt` are ISO 8601 date-times with `Z` or an offset (a bare date is rejected), and `endsAt` must be after `startsAt`. `title` 3 to 120, `badgeText` ≤ 40, `description` and `terms` ≤ 5000 (per language).
 
 ### Inquiries
 
@@ -877,34 +952,28 @@ If `googlePlaceId` is `null`, use `q=<lat>,<lng>` instead of `q=place_id:…`.
 
 ---
 
-## 10. Language support (limitation)
+## 10. Languages
 
-> **LIMITATION: all content is single-language. There is no Indonesian/English switch in the API.**
+The API serves its content in Indonesian (`id`, the default) and English (`en`), and more languages can be added without a database migration.
 
-Evidence: no model, column, request parameter, or header in the code or the contract carries a language or locale (searched `src/` and `prisma/schema/`: no `locale`, `lang`, `i18n`, `Accept-Language`, or per-language field exists). Every content field is one plain string, and the API ignores `Accept-Language`.
+- **Choose the language with `?lang=<code>`** on every public text endpoint (section 4). **The frontend must always send `?lang=`**: the API ignores `Accept-Language`, so that each URL means one language and the CDN can cache it. Without `?lang=` you get Indonesian.
+- `GET /locales` lists the supported languages (`code`, and `name` in that language, for a language switcher) and the default one. Fetch it once, or hard-code the codes you build UI for.
+- Responses are flat and already in one language. `meta.locale` says which, `meta.fallback` and the per-item `fallback` say whether the default language was used because a translation is missing.
+- Texts that are translated: business profile (`tagline`, `about`, WhatsApp greeting, SEO title and description), service categories (`name`, `description`), services (`name`, `summary`, `description`), prices (`label`, `note`), testimonials (`content`, `customerLabel`), gallery captions, FAQs, and promotions (`title`, `description`, `badgeText`, `terms`).
+- Texts that are **not** translated: business `name`/`legalName`, outlet names and addresses, service area names, customer names, slugs, media `altText` (admin-only today), and everything numeric.
+- **UI chrome (buttons, labels, headings) and API error messages are the frontend's job.** Error `message`s are English; `error.code` and `details[].path` are stable, so map them to your own localized texts.
+- Slugs are the same in every language (one slug per entity), so build localized URLs as `/en/services/<slug>`.
+- The admin API reads and writes all languages at once (section 5, "Writing translations").
+- Inquiry notification emails to the owner stay in the default language.
 
-The content fields that exist, each a single string in whatever language the admin typed (the seed and the spec are Indonesian):
+### Adding a language (step by step)
 
-| Resource         | Single-language fields                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Business profile | `name`, `legalName`, `tagline`, `about`, `whatsappGreeting`, `metaTitle`, `metaDescription` (public: `seo.title`, `seo.description`) |
-| Outlet           | `name`, `addressLine`, `village`, `district`, `city`, `province`                                                                     |
-| Service area     | `name`                                                                                                                               |
-| Service category | `name`, `description`                                                                                                                |
-| Service          | `name`, `summary`, `description`                                                                                                     |
-| Price            | `label`, `note`                                                                                                                      |
-| Testimonial      | `customerName`, `customerLabel`, `content`                                                                                           |
-| Gallery          | `caption`                                                                                                                            |
-| Media            | `altText`                                                                                                                            |
-| FAQ              | `question`, `answer`                                                                                                                 |
-| Promotion        | `title`, `description`, `badgeText`, `terms`                                                                                         |
+1. In `src/core/i18n/locales.ts`, add one entry to `LOCALES`, for example `{ code: 'fr', name: 'Français' }`. This is the only code change; the default language stays `id`. No schema change, no migration.
+2. Deploy. `GET /locales` now lists it, `?lang=fr` is accepted, and the admin API accepts `fr` in `translations`.
+3. Fill in the translations through the admin API (`PATCH …/{id}` with `translations: { fr: { … } }`). Items without a French text show the default language (`fallback: true`) until they are translated.
+4. Add the language to the frontend switcher.
 
-Consequences for the frontend:
-
-- Only one language of content can be shown. Translating the UI chrome (buttons, labels, headings) is the frontend's job; **the content from the API will not change with the UI language**.
-- API `message` strings in errors are always English; map `error.code` and `details[].path` to your own localized texts.
-- Slugs are generated from the single-language name and are the same in every language.
-- If an English version of the website is required, the backend needs a design change first (see section 11). Do not plan the English version on top of the current API.
+Removing a language from the list makes `?lang=` and writes reject it; stored rows stay in the database.
 
 ---
 
@@ -912,7 +981,7 @@ Consequences for the frontend:
 
 Not available in the API today (do not build against these):
 
-- **Bilingual content** (section 10). Needs a decision: separate `…En` fields, a translations table with a `locale` parameter, or a single-language site.
+- **Translated media alt text and articles**. `altText` is admin-only, and the unreleased `Article` model has no translations yet.
 - **Articles / blog**. An `Article` table and `ArticleStatus` enum exist in the database schema, but there are **no endpoints** for them.
 - **Public testimonial submission**. Testimonials are admin-entered only.
 - **Sorting and text search on public lists**. Order is fixed; there is no `sort` or `q` on public endpoints.

@@ -52,3 +52,12 @@ export function collectKeys(value: unknown, keys = new Set<string>()): Set<strin
   }
   return keys
 }
+
+/** The envelope of an API response, typed so tests need no casts at each access. */
+export interface Envelope<D = unknown> {
+  data: D
+  meta: { locale: string; fallback: boolean }
+  error: { code: string; details: { path: string }[] }
+}
+
+export const json = <D = unknown>(res: { body: unknown }): Envelope<D> => res.body as Envelope<D>

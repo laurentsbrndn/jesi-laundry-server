@@ -1,16 +1,17 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { DEFAULT_LOCALE } from '../../core/i18n/locales.js'
+import { definedFields } from '../../core/utils/object.js'
 import { mediaSelect } from '../media/index.js'
 
-type TestimonialsDb = Pick<DbTransaction, 'testimonial' | 'service'>
+type TestimonialsDb = Pick<DbTransaction, 'testimonial' | 'service' | 'testimonialTranslation'>
 
 type Status = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 const testimonialSelect = {
   id: true,
   customerName: true,
-  customerLabel: true,
   rating: true,
-  content: true,
+  translations: { select: { locale: true, customerLabel: true, content: true } },
   avatarId: true,
   serviceId: true,
   status: true,
@@ -19,14 +20,25 @@ const testimonialSelect = {
   createdAt: true,
   updatedAt: true,
   avatar: { select: mediaSelect },
-  service: { select: { id: true, name: true, slug: true, isActive: true } },
+  service: {
+    select: {
+      id: true,
+      slug: true,
+      isActive: true,
+      translations: { where: { locale: DEFAULT_LOCALE }, select: { locale: true, name: true } },
+    },
+  },
 } as const
+
+export interface TestimonialText {
+  customerLabel?: string | null | undefined
+  content: string
+}
 
 export interface TestimonialData {
   customerName: string
-  customerLabel?: string | null
   rating: number
-  content: string
+  translations: Record<string, TestimonialText>
   avatarId?: string | null
   serviceId?: string | null
   status: Status
@@ -34,7 +46,14 @@ export interface TestimonialData {
   sortOrder: number
 }
 
-export type TestimonialChanges = Partial<Omit<TestimonialData, 'sortOrder' | 'status'>>
+export type TestimonialChanges = Partial<
+  Omit<TestimonialData, 'sortOrder' | 'status' | 'translations'>
+>
+
+const textData = (text: TestimonialText) => ({
+  content: text.content,
+  ...definedFields({ customerLabel: text.customerLabel }),
+})
 
 export function createTestimonialsAdminRepository(client: TestimonialsDb) {
   return {
@@ -53,7 +72,11 @@ export function createTestimonialsAdminRepository(client: TestimonialsDb) {
         ...(filter.q !== undefined && {
           OR: [
             { customerName: { contains: filter.q, mode: 'insensitive' as const } },
-            { content: { contains: filter.q, mode: 'insensitive' as const } },
+            {
+              translations: {
+                some: { content: { contains: filter.q, mode: 'insensitive' as const } },
+              },
+            },
           ],
         }),
       }
@@ -83,12 +106,53 @@ export function createTestimonialsAdminRepository(client: TestimonialsDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    create(data: TestimonialData, tx: TestimonialsDb) {
-      return tx.testimonial.create({ data, select: testimonialSelect })
+    create({ translations, ...data }: TestimonialData, tx: TestimonialsDb) {
+      return tx.testimonial.create({
+        data: {
+          ...data,
+          translations: {
+            create: Object.entries(translations).map(([locale, text]) => ({
+              locale,
+              ...textData(text),
+            })),
+          },
+        },
+        select: testimonialSelect,
+      })
     },
 
-    update(id: string, data: TestimonialChanges & { status?: Status }, tx: TestimonialsDb) {
-      return tx.testimonial.update({ where: { id }, data, select: testimonialSelect })
+    update(
+      id: string,
+      data: TestimonialChanges & { status?: Status },
+      translations: Record<string, TestimonialText> | undefined,
+      tx: TestimonialsDb,
+    ) {
+      return tx.testimonial.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { testimonialId_locale: { testimonialId: id, locale } },
+                create: { locale, ...textData(text) },
+                update: definedFields({
+                  content: text.content,
+                  customerLabel: text.customerLabel,
+                }),
+              })),
+            },
+          }),
+        },
+        select: testimonialSelect,
+      })
+    },
+
+    async deleteTranslation(id: string, locale: string, tx: TestimonialsDb): Promise<number> {
+      const result = await tx.testimonialTranslation.deleteMany({
+        where: { testimonialId: id, locale },
+      })
+      return result.count
     },
 
     async delete(id: string, tx: TestimonialsDb): Promise<void> {

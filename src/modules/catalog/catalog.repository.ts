@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../../generated/prisma/client.js'
+import { translationFilter } from '../../core/i18n/pick.js'
 import { mediaSelect } from '../media/index.js'
 
 type CatalogClient = Pick<PrismaClient, 'serviceCategory' | 'service' | 'servicePrice'>
@@ -6,39 +7,52 @@ type CatalogClient = Pick<PrismaClient, 'serviceCategory' | 'service' | 'service
 /** Hard cap for lists that have no public pagination. */
 const MAX_ROWS = 100
 
-const priceSelect = {
-  where: { isActive: true },
-  orderBy: { sortOrder: 'asc' },
-  select: {
-    label: true,
-    unit: true,
-    price: true,
-    isStartingPrice: true,
-    minQuantity: true,
-    turnaroundHours: true,
-    note: true,
-  },
-} as const
+const priceSelect = (locale: string) =>
+  ({
+    where: { isActive: true },
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      unit: true,
+      price: true,
+      isStartingPrice: true,
+      minQuantity: true,
+      turnaroundHours: true,
+      translations: {
+        where: translationFilter(locale),
+        select: { locale: true, label: true, note: true },
+      },
+    },
+  }) as const
 
-const serviceCardSelect = {
-  name: true,
-  slug: true,
-  summary: true,
-  isFeatured: true,
-  image: { select: mediaSelect },
-  prices: priceSelect,
-} as const
+const serviceCardSelect = (locale: string) =>
+  ({
+    slug: true,
+    isFeatured: true,
+    image: { select: mediaSelect },
+    prices: priceSelect(locale),
+    translations: {
+      where: translationFilter(locale),
+      select: { locale: true, name: true, summary: true },
+    },
+  }) as const
 
-const serviceSelect = {
-  ...serviceCardSelect,
-  category: { select: { name: true, slug: true } },
-} as const
+const serviceSelect = (locale: string) =>
+  ({
+    ...serviceCardSelect(locale),
+    category: {
+      select: {
+        slug: true,
+        translations: { where: translationFilter(locale), select: { locale: true, name: true } },
+      },
+    },
+  }) as const
 
 export interface ServiceFilter {
   categorySlug?: string
   featured?: boolean
   skip: number
   take: number
+  locale: string
 }
 
 /** A service is public when it and its category are active. */
@@ -55,20 +69,22 @@ function publicServiceWhere(filter: Pick<ServiceFilter, 'categorySlug' | 'featur
 
 export function createCatalogRepository(client: CatalogClient) {
   return {
-    findActiveCategories() {
+    findActiveCategories(locale: string) {
       return client.serviceCategory.findMany({
         where: { isActive: true },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
         take: MAX_ROWS,
         select: {
-          name: true,
           slug: true,
-          description: true,
+          translations: {
+            where: translationFilter(locale),
+            select: { locale: true, name: true, description: true },
+          },
           services: {
             where: { isActive: true },
-            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+            orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
             take: MAX_ROWS,
-            select: serviceCardSelect,
+            select: serviceCardSelect(locale),
           },
         },
       })
@@ -79,20 +95,27 @@ export function createCatalogRepository(client: CatalogClient) {
       const [items, total] = await Promise.all([
         client.service.findMany({
           where,
-          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
           skip: filter.skip,
           take: filter.take,
-          select: serviceSelect,
+          select: serviceSelect(filter.locale),
         }),
         client.service.count({ where }),
       ])
       return { items, total }
     },
 
-    findServiceBySlug(slug: string) {
+    findServiceBySlug(slug: string, locale: string) {
+      const card = serviceSelect(locale)
       return client.service.findFirst({
         where: { slug, ...publicServiceWhere({}) },
-        select: { ...serviceSelect, description: true },
+        select: {
+          ...card,
+          translations: {
+            where: translationFilter(locale),
+            select: { locale: true, name: true, summary: true, description: true },
+          },
+        },
       })
     },
 
@@ -105,12 +128,12 @@ export function createCatalogRepository(client: CatalogClient) {
       return row === null ? null : row.id
     },
 
-    findFeaturedServices(limit: number) {
+    findFeaturedServices(limit: number, locale: string) {
       return client.service.findMany({
         where: publicServiceWhere({ featured: true }),
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }],
         take: limit,
-        select: serviceSelect,
+        select: serviceSelect(locale),
       })
     },
 

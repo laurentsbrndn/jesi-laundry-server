@@ -1,5 +1,6 @@
 import type { Actor } from '../../core/auth/actor.js'
 import type { TransactionRunner } from '../../core/db/transaction.js'
+import { assertNotDefaultLocale, translationLocales } from '../../core/i18n/admin.js'
 import { NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import { definedFields } from '../../core/utils/object.js'
 import { applyReorder, findUnknownIds } from '../../core/utils/reorder.js'
@@ -38,7 +39,11 @@ export function createFaqsAdminService({ repository, audit, transaction }: FaqsA
     async create(actor: Actor, input: CreateFaqBody): Promise<FaqAdminDto> {
       const row = await transaction(async (tx) => {
         const created = await repository.create(
-          { ...input, sortOrder: await repository.nextSortOrder(tx) },
+          {
+            isPublished: input.isPublished,
+            translations: input.translations,
+            sortOrder: await repository.nextSortOrder(tx),
+          },
           tx,
         )
         await audit.record(
@@ -47,7 +52,10 @@ export function createFaqsAdminService({ repository, audit, transaction }: FaqsA
             action: 'CREATE',
             entityType,
             entityId: created.id,
-            metadata: { fields: Object.keys(input) },
+            metadata: {
+              fields: Object.keys(input),
+              locales: translationLocales(input.translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -58,17 +66,18 @@ export function createFaqsAdminService({ repository, audit, transaction }: FaqsA
     },
 
     async update(actor: Actor, id: string, input: UpdateFaqBody): Promise<FaqAdminDto> {
-      const changes = definedFields(input)
+      const { translations, ...scalars } = input
+      const changes = definedFields(scalars)
       const row = await transaction(async (tx) => {
         if ((await repository.find(id, tx)) === null) throw notFound()
-        const updated = await repository.update(id, changes, tx)
+        const updated = await repository.update(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType,
             entityId: id,
-            metadata: { fields: Object.keys(changes) },
+            metadata: { fields: Object.keys(changes), locales: translationLocales(translations) },
             ipHash: actor.ipHash,
           },
           tx,
@@ -88,6 +97,27 @@ export function createFaqsAdminService({ repository, audit, transaction }: FaqsA
             action: 'DELETE',
             entityType,
             entityId: id,
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removeTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.find(id, tx)) === null) throw notFound()
+        if ((await repository.deleteTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
             ipHash: actor.ipHash,
           },
           tx,

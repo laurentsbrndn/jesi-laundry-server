@@ -1,13 +1,13 @@
 model GalleryItem {
   id          String   @id @default(uuid(7)) @db.Uuid
   mediaId     String   @map("media_id") @db.Uuid
-  caption     String?  @db.VarChar(200)
   isPublished Boolean  @default(true) @map("is_published")
   sortOrder   Int      @default(0) @map("sort_order")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  media MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  media        MediaAsset               @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  translations GalleryItemTranslation[]
 
   @@index([isPublished, sortOrder])
   @@index([mediaId])

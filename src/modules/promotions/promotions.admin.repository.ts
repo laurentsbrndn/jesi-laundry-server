@@ -1,17 +1,17 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { definedFields } from '../../core/utils/object.js'
 import { mediaSelect } from '../media/index.js'
 
-type PromotionsDb = Pick<DbTransaction, 'promotion'>
+type PromotionsDb = Pick<DbTransaction, 'promotion' | 'promotionTranslation'>
 
 export type PromotionState = 'running' | 'scheduled' | 'ended' | 'inactive'
 
 const promotionSelect = {
   id: true,
-  title: true,
   slug: true,
-  description: true,
-  badgeText: true,
-  terms: true,
+  translations: {
+    select: { locale: true, title: true, description: true, badgeText: true, terms: true },
+  },
   imageId: true,
   startsAt: true,
   endsAt: true,
@@ -22,20 +22,33 @@ const promotionSelect = {
   image: { select: mediaSelect },
 } as const
 
-export interface PromotionData {
+export interface PromotionText {
   title: string
+  description?: string | null | undefined
+  badgeText?: string | null | undefined
+  terms?: string | null | undefined
+}
+
+export interface PromotionData {
   slug: string
-  description?: string | null
-  badgeText?: string | null
-  terms?: string | null
   imageId?: string | null
   startsAt: Date
   endsAt: Date
   isActive: boolean
   sortOrder: number
+  translations: Record<string, PromotionText>
 }
 
-export type PromotionChanges = Partial<Omit<PromotionData, 'sortOrder'>>
+export type PromotionChanges = Partial<Omit<PromotionData, 'sortOrder' | 'translations'>>
+
+const textData = (text: PromotionText) => ({
+  title: text.title,
+  ...definedFields({
+    description: text.description,
+    badgeText: text.badgeText,
+    terms: text.terms,
+  }),
+})
 
 /** The same windows the public API uses, so the admin `state` filter and the public list agree. */
 function stateWhere(state: PromotionState, now: Date) {
@@ -66,7 +79,11 @@ export function createPromotionsAdminRepository(client: PromotionsDb) {
         ...(filter.state !== undefined && stateWhere(filter.state, filter.now)),
         ...(filter.q !== undefined && {
           OR: [
-            { title: { contains: filter.q, mode: 'insensitive' as const } },
+            {
+              translations: {
+                some: { title: { contains: filter.q, mode: 'insensitive' as const } },
+              },
+            },
             { slug: { contains: filter.q, mode: 'insensitive' as const } },
           ],
         }),
@@ -101,12 +118,55 @@ export function createPromotionsAdminRepository(client: PromotionsDb) {
       return (result._max.sortOrder ?? 0) + 1
     },
 
-    create(data: PromotionData, tx: PromotionsDb) {
-      return tx.promotion.create({ data, select: promotionSelect })
+    create({ translations, ...data }: PromotionData, tx: PromotionsDb) {
+      return tx.promotion.create({
+        data: {
+          ...data,
+          translations: {
+            create: Object.entries(translations).map(([locale, text]) => ({
+              locale,
+              ...textData(text),
+            })),
+          },
+        },
+        select: promotionSelect,
+      })
     },
 
-    update(id: string, data: PromotionChanges, tx: PromotionsDb) {
-      return tx.promotion.update({ where: { id }, data, select: promotionSelect })
+    update(
+      id: string,
+      data: PromotionChanges,
+      translations: Record<string, PromotionText> | undefined,
+      tx: PromotionsDb,
+    ) {
+      return tx.promotion.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(translations !== undefined && {
+            translations: {
+              upsert: Object.entries(translations).map(([locale, text]) => ({
+                where: { promotionId_locale: { promotionId: id, locale } },
+                create: { locale, ...textData(text) },
+                update: definedFields({
+                  title: text.title,
+                  description: text.description,
+                  badgeText: text.badgeText,
+                  terms: text.terms,
+                }),
+              })),
+            },
+          }),
+        },
+        select: promotionSelect,
+      })
+    },
+
+    async deleteTranslation(id: string, locale: string, tx: PromotionsDb): Promise<number> {
+      const result = await tx.promotionTranslation.deleteMany({
+        where: { promotionId: id, locale },
+      })
+      return result.count
     },
 
     async delete(id: string, tx: PromotionsDb): Promise<void> {

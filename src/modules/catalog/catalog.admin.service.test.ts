@@ -17,9 +17,8 @@ const uuid = (n: number) => `0192f3a4-5b6c-7d8e-9f01-${String(n).padStart(12, '0
 function category(overrides: Partial<CategoryAdminRow> = {}): CategoryAdminRow {
   return {
     id: uuid(1),
-    name: 'Kiloan',
     slug: 'kiloan',
-    description: null,
+    translations: [{ locale: 'id', name: 'Kiloan', description: null }],
     isActive: true,
     sortOrder: 1,
     createdAt: NOW,
@@ -33,17 +32,22 @@ function service(overrides: Partial<ServiceAdminRow> = {}): ServiceAdminRow {
   return {
     id: uuid(10),
     categoryId: uuid(1),
-    name: 'Cuci Kering',
     slug: 'cuci-kering',
-    summary: 'Cuci dan lipat',
-    description: null,
+    translations: [
+      { locale: 'id', name: 'Cuci Kering', summary: 'Cuci dan lipat', description: null },
+    ],
     imageId: null,
     isFeatured: false,
     isActive: true,
     sortOrder: 1,
     createdAt: NOW,
     updatedAt: NOW,
-    category: { id: uuid(1), name: 'Kiloan', slug: 'kiloan', isActive: true },
+    category: {
+      id: uuid(1),
+      slug: 'kiloan',
+      isActive: true,
+      translations: [{ locale: 'id', name: 'Kiloan' }],
+    },
     image: null,
     _count: { prices: 1 },
     ...overrides,
@@ -54,13 +58,12 @@ function price(overrides: Partial<PriceAdminRow> = {}): PriceAdminRow {
   return {
     id: uuid(20),
     serviceId: uuid(10),
-    label: 'Reguler',
+    translations: [{ locale: 'id', label: 'Reguler', note: null }],
     unit: 'KG',
     price: 6000,
     isStartingPrice: false,
     minQuantity: null,
     turnaroundHours: null,
-    note: null,
     isActive: true,
     sortOrder: 1,
     createdAt: NOW,
@@ -89,18 +92,19 @@ function setup(options: Options = {}) {
     findCategory: vi.fn((id: string) => Promise.resolve(categories.get(id) ?? null)),
     categorySlugTaken: vi.fn((slug: string) => Promise.resolve(takenCategorySlugs.has(slug))),
     nextCategorySortOrder: vi.fn().mockResolvedValue(5),
-    createCategory: vi.fn((data: Partial<CategoryAdminRow>) =>
-      Promise.resolve(category({ id: uuid(2), ...data })),
+    createCategory: vi.fn((data: { slug: string; isActive: boolean; sortOrder: number }) =>
+      Promise.resolve(category({ id: uuid(2), slug: data.slug })),
     ),
-    updateCategory: vi.fn((id: string, data: Partial<CategoryAdminRow>) =>
+    updateCategory: vi.fn((id: string, data: Partial<CategoryAdminRow>, _translations?: unknown) =>
       Promise.resolve({ ...(categories.get(id) as CategoryAdminRow), ...data }),
     ),
+    deleteCategoryTranslation: vi.fn().mockResolvedValue(1),
     deleteCategory: vi.fn().mockResolvedValue(undefined),
     findServicesOfCategory: vi.fn((categoryId: string) =>
       Promise.resolve(
         [...services.values()]
           .filter((row) => row.categoryId === categoryId)
-          .map((row) => ({ id: row.id, name: row.name })),
+          .map((row) => ({ id: row.id, translations: row.translations })),
       ),
     ),
     findExistingCategoryIds: vi.fn((ids: readonly string[]) =>
@@ -118,12 +122,15 @@ function setup(options: Options = {}) {
       ),
     ),
     nextServiceSortOrder: vi.fn().mockResolvedValue(9),
-    createService: vi.fn((data: Partial<ServiceAdminRow>) =>
-      Promise.resolve(service({ id: uuid(11), _count: { prices: 0 }, ...data })),
+    createService: vi.fn((data: { slug: string; isActive: boolean }) =>
+      Promise.resolve(
+        service({ id: uuid(11), _count: { prices: 0 }, slug: data.slug, isActive: data.isActive }),
+      ),
     ),
-    updateService: vi.fn((id: string, data: Partial<ServiceAdminRow>) =>
+    updateService: vi.fn((id: string, data: Partial<ServiceAdminRow>, _translations?: unknown) =>
       Promise.resolve({ ...(services.get(id) as ServiceAdminRow), ...data }),
     ),
+    deleteServiceTranslation: vi.fn().mockResolvedValue(1),
     deleteService: vi.fn().mockResolvedValue(undefined),
     findServiceIdsOfCategory: vi.fn((categoryId: string, ids: readonly string[]) =>
       Promise.resolve(ids.filter((id) => services.get(id)?.categoryId === categoryId)),
@@ -133,23 +140,26 @@ function setup(options: Options = {}) {
 
     findPrices: vi.fn(() => Promise.resolve([...prices.values()])),
     findPrice: vi.fn((id: string) => Promise.resolve(prices.get(id) ?? null)),
-    priceLabelTaken: vi.fn((serviceId: string, label: string, exceptId?: string) =>
+    priceLabelTaken: vi.fn((serviceId: string, locale: string, label: string, exceptId?: string) =>
       Promise.resolve(
         [...prices.values()].some(
           (row) =>
             row.serviceId === serviceId &&
-            row.label.toLowerCase() === label.toLowerCase() &&
-            row.id !== exceptId,
+            row.id !== exceptId &&
+            row.translations.some(
+              (text) => text.locale === locale && text.label.toLowerCase() === label.toLowerCase(),
+            ),
         ),
       ),
     ),
     nextPriceSortOrder: vi.fn().mockResolvedValue(3),
-    createPrice: vi.fn((serviceId: string, data: Partial<PriceAdminRow>) =>
-      Promise.resolve(price({ id: uuid(21), serviceId, ...data })),
+    createPrice: vi.fn((serviceId: string, data: { price: number }) =>
+      Promise.resolve(price({ id: uuid(21), serviceId, price: data.price })),
     ),
-    updatePrice: vi.fn((id: string, data: Partial<PriceAdminRow>) =>
+    updatePrice: vi.fn((id: string, data: Partial<PriceAdminRow>, _translations?: unknown) =>
       Promise.resolve({ ...(prices.get(id) as PriceAdminRow), ...data }),
     ),
+    deletePriceTranslation: vi.fn().mockResolvedValue(1),
     deletePrice: vi.fn().mockResolvedValue(undefined),
     findPriceIdsOfService: vi.fn((serviceId: string, ids: readonly string[]) =>
       Promise.resolve(ids.filter((id) => prices.get(id)?.serviceId === serviceId)),
@@ -173,10 +183,17 @@ describe('categories', () => {
   it('generates a slug, appends at the end, and audits field names only', async () => {
     const { subject, repository, record } = setup()
 
-    const result = await subject.createCategory(ACTOR, { name: 'Sepatu & Tas', isActive: true })
+    const result = await subject.createCategory(ACTOR, {
+      translations: { id: { name: 'Sepatu & Tas' }, en: { name: 'Shoes & Bags' } },
+      isActive: true,
+    })
 
     expect(repository.createCategory).toHaveBeenCalledWith(
-      expect.objectContaining({ slug: 'sepatu-tas', sortOrder: 5 }),
+      expect.objectContaining({
+        slug: 'sepatu-tas',
+        sortOrder: 5,
+        translations: { id: { name: 'Sepatu & Tas' }, en: { name: 'Shoes & Bags' } },
+      }),
       TX,
     )
     expect(result.slug).toBe('sepatu-tas')
@@ -184,7 +201,7 @@ describe('categories', () => {
       expect.objectContaining({
         action: 'CREATE',
         entityType: 'service_category',
-        metadata: { fields: ['name', 'isActive'] },
+        metadata: { fields: ['translations', 'isActive'], locales: ['id', 'en'] },
       }),
       TX,
     )
@@ -193,13 +210,20 @@ describe('categories', () => {
   it('suffixes a taken generated slug but refuses a taken supplied one', async () => {
     const { subject, repository } = setup({ takenCategorySlugs: ['kiloan'] })
 
-    await subject.createCategory(ACTOR, { name: 'Kiloan', isActive: true })
+    await subject.createCategory(ACTOR, {
+      translations: { id: { name: 'Kiloan' } },
+      isActive: true,
+    })
     expect(repository.createCategory).toHaveBeenCalledWith(
       expect.objectContaining({ slug: 'kiloan-2' }),
       TX,
     )
     await expect(
-      subject.createCategory(ACTOR, { name: 'Lain', slug: 'kiloan', isActive: true }),
+      subject.createCategory(ACTOR, {
+        translations: { id: { name: 'Lain' } },
+        slug: 'kiloan',
+        isActive: true,
+      }),
     ).rejects.toBeInstanceOf(ConflictError)
   })
 
@@ -207,7 +231,7 @@ describe('categories', () => {
     const { subject, repository } = setup()
 
     await expect(
-      subject.createCategory(ACTOR, { name: '!!', isActive: true }),
+      subject.createCategory(ACTOR, { translations: { id: { name: '!!' } }, isActive: true }),
     ).rejects.toBeInstanceOf(ValidationError)
     expect(repository.createCategory).not.toHaveBeenCalled()
   })
@@ -215,9 +239,9 @@ describe('categories', () => {
   it('answers 404 for a missing category and 409 for a slug conflict on update', async () => {
     const { subject } = setup({ takenCategorySlugs: ['satuan'] })
 
-    await expect(subject.updateCategory(ACTOR, uuid(99), { name: 'Baru' })).rejects.toBeInstanceOf(
-      NotFoundError,
-    )
+    await expect(
+      subject.updateCategory(ACTOR, uuid(99), { isActive: false }),
+    ).rejects.toBeInstanceOf(NotFoundError)
     await expect(subject.updateCategory(ACTOR, uuid(1), { slug: 'satuan' })).rejects.toBeInstanceOf(
       ConflictError,
     )
@@ -269,11 +293,91 @@ describe('categories', () => {
   })
 })
 
+describe('translations', () => {
+  it.each([
+    ['category', 'removeCategoryTranslation', 'deleteCategoryTranslation', uuid(1)],
+    ['service', 'removeServiceTranslation', 'deleteServiceTranslation', uuid(10)],
+    ['price', 'removePriceTranslation', 'deletePriceTranslation', uuid(20)],
+  ] as const)('removes one language of a %s and audits it', async (_what, method, repo, id) => {
+    const { subject, repository, record } = setup()
+
+    await subject[method](ACTOR, id, 'en')
+
+    expect(repository[repo]).toHaveBeenCalledWith(id, 'en', TX)
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'UPDATE',
+        metadata: { fields: ['translations'], removedLocale: 'en' },
+      }),
+      TX,
+    )
+  })
+
+  it.each([
+    ['removeCategoryTranslation', uuid(1)],
+    ['removeServiceTranslation', uuid(10)],
+    ['removePriceTranslation', uuid(20)],
+  ] as const)('%s refuses the default language with 400 and writes nothing', async (method, id) => {
+    const { subject, record } = setup()
+
+    await expect(subject[method](ACTOR, id, 'id')).rejects.toBeInstanceOf(ValidationError)
+    expect(record).not.toHaveBeenCalled()
+  })
+
+  it('answers 404 for a missing parent or a language without translation', async () => {
+    const { subject, repository } = setup()
+
+    await expect(subject.removeServiceTranslation(ACTOR, uuid(99), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+    repository.deleteServiceTranslation.mockResolvedValueOnce(0)
+    await expect(subject.removeServiceTranslation(ACTOR, uuid(10), 'en')).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+  })
+
+  it('keeps price labels unique per language: the same label in another language is fine', async () => {
+    const { subject } = setup()
+
+    await expect(
+      subject.updatePrice(ACTOR, uuid(20), { translations: { en: { label: 'Reguler' } } }),
+    ).resolves.toBeDefined()
+    await expect(
+      subject.createPrice(ACTOR, uuid(10), {
+        translations: { id: { label: 'Baru' }, en: { label: 'Reguler' } },
+        unit: 'KG',
+        price: 1,
+        isStartingPrice: false,
+        isActive: true,
+      }),
+    ).resolves.toBeDefined()
+  })
+
+  it('writes the default and extra languages of a new service in one create', async () => {
+    const { subject, repository } = setup()
+    const translations = {
+      id: { name: 'Bed Cover', summary: 'Cuci' },
+      en: { name: 'Bed Cover', summary: 'Wash' },
+    }
+
+    await subject.createService(ACTOR, {
+      categoryId: uuid(1),
+      translations,
+      isFeatured: false,
+      isActive: true,
+    })
+
+    expect(repository.createService).toHaveBeenCalledWith(
+      expect.objectContaining({ translations }),
+      TX,
+    )
+  })
+})
+
 describe('services', () => {
   const input = {
     categoryId: uuid(1),
-    name: 'Bed Cover',
-    summary: 'Cuci bed cover',
+    translations: { id: { name: 'Bed Cover', summary: 'Cuci bed cover' } },
     isFeatured: false,
     isActive: true,
   }
@@ -315,7 +419,9 @@ describe('services', () => {
   it('does not warn when an active price exists', async () => {
     const { subject } = setup()
 
-    const result = await subject.updateService(ACTOR, uuid(10), { summary: 'Baru' })
+    const result = await subject.updateService(ACTOR, uuid(10), {
+      translations: { en: { name: 'Dry Wash', summary: 'New' } },
+    })
 
     expect(result.warnings).toEqual([])
   })
@@ -330,6 +436,7 @@ describe('services', () => {
     expect(repository.updateService).toHaveBeenCalledWith(
       uuid(10),
       { categoryId: uuid(2), sortOrder: 9 },
+      undefined,
       TX,
     )
   })
@@ -343,6 +450,7 @@ describe('services', () => {
     expect(repository.updateService).toHaveBeenCalledWith(
       uuid(10),
       { categoryId: uuid(1), imageId: uuid(5) },
+      undefined,
       TX,
     )
     expect(assertMediaExists).toHaveBeenCalledWith({ imageId: uuid(5) })
@@ -384,7 +492,7 @@ describe('services', () => {
 
 describe('prices', () => {
   const input = {
-    label: 'Express 6 jam',
+    translations: { id: { label: 'Express 6 jam' } },
     unit: 'KG' as const,
     price: 0,
     isStartingPrice: false,
@@ -409,7 +517,10 @@ describe('prices', () => {
     const { subject } = setup()
 
     await expect(
-      subject.createPrice(ACTOR, uuid(10), { ...input, label: 'REGULER' }),
+      subject.createPrice(ACTOR, uuid(10), {
+        ...input,
+        translations: { id: { label: 'REGULER' } },
+      }),
     ).rejects.toBeInstanceOf(ConflictError)
     await expect(subject.createPrice(ACTOR, uuid(99), input)).rejects.toBeInstanceOf(NotFoundError)
   })
@@ -425,15 +536,24 @@ describe('prices', () => {
 
   it("lets a price keep its own label and refuses another price's label", async () => {
     const { subject } = setup({
-      prices: [price(), price({ id: uuid(21), label: 'Express' })],
+      prices: [
+        price(),
+        price({
+          id: uuid(21),
+          translations: [{ locale: 'id', label: 'Express', note: null }],
+        }),
+      ],
     })
 
     await expect(
-      subject.updatePrice(ACTOR, uuid(20), { label: 'reguler', price: 7000 }),
+      subject.updatePrice(ACTOR, uuid(20), {
+        translations: { id: { label: 'reguler' } },
+        price: 7000,
+      }),
     ).resolves.toBeDefined()
-    await expect(subject.updatePrice(ACTOR, uuid(20), { label: 'express' })).rejects.toBeInstanceOf(
-      ConflictError,
-    )
+    await expect(
+      subject.updatePrice(ACTOR, uuid(20), { translations: { id: { label: 'express' } } }),
+    ).rejects.toBeInstanceOf(ConflictError)
     await expect(subject.updatePrice(ACTOR, uuid(99), { price: 1 })).rejects.toBeInstanceOf(
       NotFoundError,
     )
@@ -454,10 +574,17 @@ describe('prices', () => {
   it('audits changed field names, never the values', async () => {
     const { subject, record } = setup()
 
-    await subject.updatePrice(ACTOR, uuid(20), { price: 12345, note: 'rahasia' })
+    await subject.updatePrice(ACTOR, uuid(20), {
+      price: 12345,
+      translations: { en: { label: 'Regular', note: 'rahasia' } },
+    })
 
     const entry = record.mock.calls[0]?.[0] as { metadata: unknown }
-    expect(entry.metadata).toEqual({ fields: ['price', 'note'], serviceId: uuid(10) })
+    expect(entry.metadata).toEqual({
+      fields: ['price'],
+      locales: ['en'],
+      serviceId: uuid(10),
+    })
     expect(JSON.stringify(record.mock.calls)).not.toContain('12345')
   })
 

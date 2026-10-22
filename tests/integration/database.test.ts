@@ -33,6 +33,13 @@ describe.skipIf(!hasTestDatabase)('database (Neon test branch)', () => {
     services: await prisma.service.count(),
     prices: await prisma.servicePrice.count(),
     faqs: await prisma.faq.count(),
+    translations: {
+      profile: await prisma.businessProfileTranslation.count(),
+      categories: await prisma.serviceCategoryTranslation.count(),
+      services: await prisma.serviceTranslation.count(),
+      prices: await prisma.servicePriceTranslation.count(),
+      faqs: await prisma.faqTranslation.count(),
+    },
   })
 
   it('answers SELECT 1 through the health repository', async () => {
@@ -60,6 +67,8 @@ describe.skipIf(!hasTestDatabase)('database (Neon test branch)', () => {
       services: 8,
       prices: 9,
       faqs: 5,
+      // Every sample row has an Indonesian (default) and an English text.
+      translations: { profile: 2, categories: 8, services: 16, prices: 18, faqs: 10 },
     })
     expect(first.service).toBe(8)
     expect(second).toEqual({})
@@ -98,6 +107,7 @@ describe.skipIf(!hasTestDatabase)('database (Neon test branch)', () => {
         services: 0,
         prices: 0,
         faqs: 0,
+        translations: { profile: 0, categories: 0, services: 0, prices: 0, faqs: 0 },
       })
       expect(await prisma.adminUser.findFirstOrThrow()).toMatchObject({
         email: 'owner@example.id',
@@ -145,13 +155,59 @@ describe.skipIf(!hasTestDatabase)('database (Neon test branch)', () => {
     expect(await prisma.adminUser.count()).toBe(0)
   })
 
+  it('stores one translation per language of a service: a duplicate maps to CONFLICT (P2002)', async () => {
+    await seedDatabase(prisma, undefined, logger)
+    const service = await prisma.service.findFirstOrThrow()
+
+    const error: unknown = await prisma.serviceTranslation
+      .create({ data: { serviceId: service.id, locale: 'en', name: 'Dup', summary: 'duplicate' } })
+      .catch((caught: unknown) => caught)
+
+    expect(mapPrismaError(error)).toMatchObject({ code: 'CONFLICT', status: 409 })
+  })
+
+  it('stores a language as a plain string: a new language needs no migration', async () => {
+    await seedDatabase(prisma, undefined, logger)
+    const service = await prisma.service.findFirstOrThrow()
+
+    const created = await prisma.serviceTranslation.create({
+      data: { serviceId: service.id, locale: 'fr', name: 'Lavage', summary: 'Lavé et repassé' },
+    })
+
+    expect(created.locale).toBe('fr')
+  })
+
+  it('has an Indonesian and an English text on every sample row', async () => {
+    await seedDatabase(prisma, undefined, logger)
+
+    const services = await prisma.service.findMany({ include: { translations: true } })
+
+    for (const service of services) {
+      expect(service.translations.map((text) => text.locale).sort()).toEqual(['en', 'id'])
+    }
+  })
+
+  it('deletes the translations together with their row', async () => {
+    await seedDatabase(prisma, undefined, logger)
+    await prisma.faq.deleteMany()
+    await prisma.service.deleteMany()
+
+    expect(await prisma.faqTranslation.count()).toBe(0)
+    expect(await prisma.serviceTranslation.count()).toBe(0)
+    expect(await prisma.servicePriceTranslation.count()).toBe(0)
+  })
+
   it('stores a unique service slug once: a duplicate maps to CONFLICT (P2002)', async () => {
     await seedDatabase(prisma, undefined, logger)
     const category = await prisma.serviceCategory.findFirstOrThrow()
 
     const error: unknown = await prisma.service
       .create({
-        data: { categoryId: category.id, name: 'Dup', slug: 'bed-cover', summary: 'duplicate' },
+        data: {
+          categoryId: category.id,
+          slug: 'bed-cover',
+          translations: { create: [{ locale: 'id', name: 'Dup', summary: 'duplicate' }] },
+        },
       })
       .catch((caught: unknown) => caught)
 

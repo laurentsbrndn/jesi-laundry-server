@@ -22,12 +22,16 @@ const IP = '203.0.113.7'
 const MISSING = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 const DAY = 24 * 60 * 60 * 1000
 
-interface PromotionBody {
-  id: string
+interface PromotionText {
   title: string
-  slug: string
   description: string | null
   badgeText: string | null
+}
+
+interface PromotionBody {
+  id: string
+  slug: string
+  translations: Record<string, PromotionText>
   startsAt: string
   endsAt: string
   isActive: boolean
@@ -78,12 +82,23 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
   }
   void metaOf
 
-  const newPromotion = (extra: object = {}) => ({
-    title: 'Diskon Akhir Tahun',
-    startsAt: iso(-1),
-    endsAt: iso(10),
-    ...extra,
-  })
+  const TEXT_KEYS = ['title', 'description', 'badgeText', 'terms']
+
+  /** A body whose title, description, badge, and terms go into the Indonesian translation. */
+  const newPromotion = (extra: Record<string, unknown> = {}) => {
+    const text = Object.fromEntries(
+      Object.entries(extra).filter(([key]) => TEXT_KEYS.includes(key)),
+    )
+    const rest = Object.fromEntries(
+      Object.entries(extra).filter(([key]) => !TEXT_KEYS.includes(key)),
+    )
+    return {
+      translations: { id: { title: 'Diskon Akhir Tahun', ...text } },
+      startsAt: iso(-1),
+      endsAt: iso(10),
+      ...rest,
+    }
+  }
 
   it('lets OWNER and EDITOR in, and answers 401 and 403 otherwise', async () => {
     for (const role of ['OWNER', 'EDITOR'] as const) {
@@ -112,19 +127,23 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
     const { call, admin } = await as()
 
     const res = await call('post', '/promotions', {
-      title: 'Diskon Akhir Tahun',
+      translations: {
+        id: {
+          title: 'Diskon Akhir Tahun',
+          badgeText: ' 20% ',
+          description: 'Baris 1\r\nBaris 2',
+        },
+      },
       startsAt: '2030-12-01T00:00:00+07:00',
       endsAt: '2030-12-31T23:59:59+07:00',
-      badgeText: ' 20% ',
-      description: 'Baris 1\r\nBaris 2',
     })
 
     expect(res.status).toBe(201)
     expect(bodyOf<PromotionBody>(res)).toMatchObject({
-      title: 'Diskon Akhir Tahun',
+      translations: {
+        id: { title: 'Diskon Akhir Tahun', badgeText: '20%', description: 'Baris 1\nBaris 2' },
+      },
       slug: 'diskon-akhir-tahun',
-      badgeText: '20%',
-      description: 'Baris 1\nBaris 2',
       startsAt: '2030-11-30T17:00:00.000Z',
       endsAt: '2030-12-31T16:59:59.000Z',
       isActive: true,
@@ -177,12 +196,15 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
     ['a date without an offset', { startsAt: '2030-01-01T00:00:00' }],
     ['a date without a time', { endsAt: '2030-12-31' }],
     ['a too short title', { title: 'Hi' }],
+    ['no default language', { translations: { en: { title: 'Discount' } } }],
     ['a too long badge', { badgeText: 'x'.repeat(41) }],
     ['an invalid slug', { slug: 'Not A Slug' }],
   ])('rejects %s', async (_case, override) => {
     const { call } = await as()
 
-    expect((await call('post', '/promotions', newPromotion(override))).status).toBe(400)
+    const body =
+      'translations' in override ? { ...newPromotion(), ...override } : newPromotion(override)
+    expect((await call('post', '/promotions', body)).status).toBe(400)
     expect(await prisma.promotion.count()).toBe(0)
     expect(await prisma.auditLog.count()).toBe(0)
   })
@@ -219,7 +241,7 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
     await createPromotion(prisma, { title: 'Nonaktif', sortOrder: 4, isActive: false })
     const { call } = await as()
     const titles = (res: { body: unknown }) =>
-      bodyOf<PromotionBody[]>(res).map((item) => item.title)
+      bodyOf<PromotionBody[]>(res).map((item) => item.translations.id?.title)
 
     const all = await call('get', '/promotions')
 
@@ -253,23 +275,24 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
 
   it('updates only the sent fields, clears optional ones, and audits field names', async () => {
     const promotion = await createPromotion(prisma, { title: 'Lama', slug: 'lama' })
-    await prisma.promotion.update({ where: { id: promotion.id }, data: { badgeText: 'Hot' } })
+    await prisma.promotionTranslation.updateMany({
+      where: { promotionId: promotion.id, locale: 'id' },
+      data: { badgeText: 'Hot' },
+    })
     const { call } = await as()
 
     const res = await call('patch', `/promotions/${promotion.id}`, {
-      title: 'Baru',
-      badgeText: null,
+      translations: { id: { title: 'Baru', badgeText: null } },
     })
 
     expect(bodyOf<PromotionBody>(res)).toMatchObject({
-      title: 'Baru',
+      translations: { id: { title: 'Baru', badgeText: null } },
       slug: 'lama',
-      badgeText: null,
     })
     const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE' } })
-    expect(log.metadata).toEqual({ fields: ['title', 'badgeText'] })
+    expect(log.metadata).toEqual({ fields: [], locales: ['id'] })
     expect((await call('patch', `/promotions/${promotion.id}`, {})).status).toBe(400)
-    expect((await call('patch', `/promotions/${MISSING}`, { title: 'Baru' })).status).toBe(404)
+    expect((await call('patch', `/promotions/${MISSING}`, { isActive: false })).status).toBe(404)
   })
 
   it('checks a single date against the stored one, and warns when moved into the past', async () => {
@@ -302,8 +325,7 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
 
     expect((await call('patch', `/promotions/${first.id}`, { slug: 'kedua' })).status).toBe(409)
     expect(
-      (await call('patch', `/promotions/${first.id}`, { slug: 'pertama', title: 'Judul baru' }))
-        .status,
+      (await call('patch', `/promotions/${first.id}`, { slug: 'pertama', isActive: false })).status,
     ).toBe(200)
   })
 
@@ -367,5 +389,41 @@ describe.skipIf(!hasTestDatabase)('admin promotions API (Neon test branch)', () 
     await call('patch', `/promotions/${running.id}`, { isActive: false })
     expect(titles(await request(app).get('/api/v1/promotions'))).toEqual([])
     expect(await siteTitles()).toEqual([])
+  })
+
+  describe('translations', () => {
+    it('serves each language publicly and falls back for a missing one', async () => {
+      const { call, app } = await as()
+      await call('post', '/promotions', {
+        translations: {
+          id: { title: 'Diskon Besar', badgeText: '50%' },
+          en: { title: 'Big Discount', badgeText: '50% off' },
+        },
+        startsAt: iso(-1),
+        endsAt: iso(5),
+      })
+      await call('post', '/promotions', newPromotion({ title: 'Hanya Indonesia' }))
+
+      const en = await request(app).get('/api/v1/promotions?lang=en')
+
+      expect(bodyOf<{ title: string; badgeText: string | null; fallback: boolean }[]>(en)).toEqual([
+        expect.objectContaining({ title: 'Big Discount', badgeText: '50% off', fallback: false }),
+        expect.objectContaining({ title: 'Hanya Indonesia', fallback: true }),
+      ])
+    })
+
+    it('removes one language but never the default one', async () => {
+      const promotion = await createPromotion(prisma, {
+        moreTexts: { en: { title: 'Discount' } },
+      })
+      const { call } = await as()
+
+      expect((await call('delete', `/promotions/${promotion.id}/translations/en`)).status).toBe(204)
+      expect((await call('delete', `/promotions/${promotion.id}/translations/id`)).status).toBe(400)
+      expect((await call('delete', `/promotions/${promotion.id}/translations/en`)).status).toBe(404)
+      expect(
+        await prisma.promotionTranslation.count({ where: { promotionId: promotion.id } }),
+      ).toBe(1)
+    })
   })
 })

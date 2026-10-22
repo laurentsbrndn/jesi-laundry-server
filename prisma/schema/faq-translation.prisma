@@ -1,0 +1,16 @@
+/// Question and answer of a FAQ in one language.
+model FaqTranslation {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  faqId     String   @map("faq_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale    String   @db.VarChar(12)
+  question  String   @db.VarChar(300)
+  answer    String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  faq Faq @relation(fields: [faqId], references: [id], onDelete: Cascade)
+
+  @@unique([faqId, locale])
+  @@map("faq_translations")
+}

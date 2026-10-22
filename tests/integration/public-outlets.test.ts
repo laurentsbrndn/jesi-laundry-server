@@ -99,7 +99,7 @@ describe.skipIf(!hasTestDatabase)('public outlets API (Neon test branch)', () =>
     it('returns an empty list when there are no outlets', async () => {
       const res = await request(app).get('/api/v1/outlets')
 
-      expect(res.body).toEqual({ data: [] })
+      expect(res.body).toEqual({ data: [], meta: { locale: 'id', fallback: false } })
     })
 
     it('does not leak internal fields', async () => {

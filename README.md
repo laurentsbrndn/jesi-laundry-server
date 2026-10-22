@@ -156,7 +156,7 @@ Aturan terkait:
 
 ## 5. Dokumentasi API (OpenAPI)
 
-[`docs/openapi.json`](docs/openapi.json) adalah dokumen OpenAPI 3.1 yang memuat **seluruh 91 operasi** (publik, auth, admin, cron): parameter, isi request, bentuk respons, kode galat, peran yang boleh memanggil, dan peringatan `meta.warnings`. Dokumen ini dibuat dari skema Zod yang sama dengan yang dipakai API, dan tes memastikan tidak ada yang tertinggal atau berbeda. Setelah mengubah sebuah endpoint, jalankan `npm run docs:openapi` dan commit hasilnya.
+[`docs/openapi.json`](docs/openapi.json) adalah dokumen OpenAPI 3.1 yang memuat **seluruh 100 operasi** (publik, auth, admin, cron): parameter, isi request, bentuk respons, kode galat, peran yang boleh memanggil, dan peringatan `meta.warnings`. Dokumen ini dibuat dari skema Zod yang sama dengan yang dipakai API, dan tes memastikan tidak ada yang tertinggal atau berbeda. Setelah mengubah sebuah endpoint, jalankan `npm run docs:openapi` dan commit hasilnya.
 
 **Mengimpor ke Bruno**: **Collections → Import Collection → OpenAPI** (pilih `docs/openapi.json`), pilih folder tujuan. **Mengimpor ke Postman**: **Import →** tarik `docs/openapi.json` ke jendela, pilih "Generate a Postman Collection". (Nama menu dapat sedikit berbeda antarversi.) Di keduanya, setelah impor:
 
@@ -172,12 +172,29 @@ Panel admin frontend belum ada, jadi data bisnis diisi langsung lewat API admin 
 Urutan yang disarankan (OWNER untuk langkah 2 sampai 4):
 
 1. **Masuk**: `POST /admin/auth/login` dengan `{ "email", "password" }` dan header `Origin`. Setelah itu ganti password awal dengan `PATCH /admin/auth/password`.
-2. **Profil bisnis**: `PATCH /admin/site` (membuat profil bila belum ada; `name` dan `whatsappNumber` wajib). Isi juga `phone`, `email`, `tagline`, `about`, `whatsappGreeting`, tautan sosial (https, domain resmi platform), `foundedYear`, `metaTitle`, `metaDescription`. Sampai profil dibuat, `/site` publik menjawab 404.
+2. **Profil bisnis**: `PATCH /admin/site` (membuat profil bila belum ada; `name`, `whatsappNumber`, dan teks bahasa default di `translations.id` wajib). Isi juga `phone`, `email`, tautan sosial (https, domain resmi platform), `foundedYear`. Teks yang bergantung bahasa (`tagline`, `about`, `whatsappGreeting`, `metaTitle`, `metaDescription`) masuk ke `translations`, satu entri per bahasa (lihat bagian 6.1). Sampai profil dibuat, `/site` publik menjawab 404.
 3. **Gambar** (logo, foto outlet, layanan, galeri): `POST /admin/media/sign` mengembalikan tanda tangan, unggah langsung dari klien ke Cloudinary (`POST https://api.cloudinary.com/v1_1/<cloudName>/image/upload` dengan `file`, `api_key`, `timestamp`, `signature`, `folder`), lalu `POST /admin/media` dengan `publicId` hasil unggahan. Id media dipakai sebagai `logoId`, `photoId`, `imageId`, dan seterusnya.
 4. **Outlet**: `POST /admin/outlets` (alamat, `latitude`, `longitude`, `googlePlaceId`, `googleMapsUrl`, `phone`, `whatsappNumber`, `photoId`). Outlet aktif pertama otomatis menjadi utama. Lalu `PUT /admin/outlets/{id}/operating-hours` (7 hari, format `HH:mm`, tutup tengah malam ditulis `23:59`) dan `POST /admin/outlets/{id}/service-areas` untuk area antar-jemput.
-5. **Katalog** (OWNER atau EDITOR): `POST /admin/service-categories`, lalu `POST /admin/services` (`categoryId`, `name`, `summary`, `description`, `imageId`, `isFeatured`), lalu harga per layanan dengan `POST /admin/services/{id}/prices` (`label`, `unit` salah satu dari `KG`, `ITEM`, `PAIR`, `SQUARE_METER`, `SET`, `price` dalam Rupiah bulat, `isStartingPrice`, `minQuantity`, `turnaroundHours`). Layanan aktif tanpa harga aktif tetap disimpan, tetapi respons membawa `meta.warnings`.
+5. **Katalog** (OWNER atau EDITOR): `POST /admin/service-categories`, lalu `POST /admin/services` (`categoryId`, `imageId`, `isFeatured`, dan `translations` berisi `name`, `summary`, `description`), lalu harga per layanan dengan `POST /admin/services/{id}/prices` (`translations` berisi `label` dan `note`, `unit` salah satu dari `KG`, `ITEM`, `PAIR`, `SQUARE_METER`, `SET`, `price` dalam Rupiah bulat, `isStartingPrice`, `minQuantity`, `turnaroundHours`). Layanan aktif tanpa harga aktif tetap disimpan, tetapi respons membawa `meta.warnings`.
 6. **Konten lain**: `POST /admin/faqs`, `POST /admin/testimonials`, `POST /admin/gallery`, `POST /admin/promotions` (tanggal ISO 8601 dengan offset, misalnya `2026-12-01T00:00:00+07:00`). Urutan tampil diatur dengan endpoint `…/reorder`.
-7. **Periksa hasilnya** di API publik: `GET /site`, `/outlets`, `/service-categories`, `/services`, `/faqs`. Perubahan tampil dalam sekitar 60 detik (cache CDN).
+7. **Periksa hasilnya** di API publik: `GET /site?lang=id`, `/outlets`, `/service-categories`, `/services`, `/faqs`. Perubahan tampil dalam sekitar 60 detik (cache CDN).
+
+### 6.1 Dua bahasa (Indonesia dan Inggris) dan menambah bahasa baru
+
+Teks yang tampil ke pengunjung disimpan per bahasa di tabel terjemahan (satu tabel per entitas, mis. `service_translations`), dengan kode bahasa berupa teks biasa (`id`, `en`), **bukan enum**, sehingga bahasa baru tidak butuh migrasi. Harga, angka, slug, URL, telepon, koordinat, dan gambar tetap di tabel utama dan sama untuk semua bahasa.
+
+- **Bahasa default** (`id`) wajib ada di setiap entitas; bahasa lain boleh kosong dan di API publik jatuh ke bahasa default dengan penanda `fallback: true` (per item) dan `meta.fallback`.
+- **API publik** memilih bahasa lewat `?lang=en`. Header `Accept-Language` **diabaikan** (satu URL = satu bahasa, cache CDN aman tanpa `Vary`). **Frontend wajib selalu mengirim `?lang=`**. Bahasa yang tidak didukung dijawab `400 VALIDATION_ERROR`. `GET /locales` menampilkan bahasa yang didukung dan bahasa default.
+- **API admin** membaca dan menulis semua bahasa sekaligus lewat `translations`: `{ "id": { … }, "en": { … } }`. Satu permintaan = satu transaksi (bersama baris audit). Satu bahasa dihapus dengan `DELETE /admin/<entitas>/{id}/translations/{locale}` (bahasa default tidak bisa dihapus).
+- Pesan galat API tetap berbasis kode yang stabil (`error.code`); frontend yang menerjemahkan teksnya. Email notifikasi inquiry ke pemilik selalu memakai bahasa default.
+- `npm run db:seed:sample` mengisi konten contoh dalam bahasa Indonesia dan Inggris. `npm run db:seed` (OWNER saja) tidak berubah.
+
+**Menambah bahasa baru, langkah demi langkah** (contoh Prancis, `fr`):
+
+1. Tambahkan satu entri ke `LOCALES` di `src/core/i18n/locales.ts`: `{ code: 'fr', name: 'Français' }`. Itu satu-satunya perubahan kode; tidak ada perubahan skema dan tidak ada migrasi.
+2. Deploy. `GET /locales` kini memuat `fr`, `?lang=fr` diterima, dan API admin menerima `fr` di `translations`.
+3. Isi terjemahan lewat API admin (`PATCH /admin/<entitas>/{id}` dengan `translations: { "fr": { … } }`). Item tanpa teks Prancis tampil dalam bahasa default (`fallback: true`) sampai diterjemahkan.
+4. Tambahkan bahasa itu ke pemilih bahasa di frontend.
 
 Contoh login dengan `curl`:
 

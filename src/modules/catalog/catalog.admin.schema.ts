@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { localeParams, translationsBody } from '../../core/i18n/schema.js'
 import { rupiahSchema } from '../../core/utils/money.js'
 import { nullableField } from '../../core/utils/nullable.js'
 import { paginationQuery } from '../../core/utils/pagination.js'
@@ -11,6 +12,9 @@ export const PRICE_UNITS = ['KG', 'ITEM', 'PAIR', 'SQUARE_METER', 'SET'] as cons
 
 export const idParams = z.object({ id: z.uuid() })
 
+/** `DELETE …/{id}/translations/{locale}`. */
+export const translationParams = idParams.extend(localeParams.shape)
+
 const slug = slugSchema.max(MAX_SLUG_LENGTH)
 const atLeastOneField = (body: object) => Object.values(body).some((value) => value !== undefined)
 const atLeastOneFieldRule = { error: 'Provide at least one field to change' }
@@ -22,19 +26,22 @@ export const listCategoriesQuery = paginationQuery.extend({
   isActive: booleanFlag.optional(),
 })
 
-export const createCategoryBody = z.object({
+const categoryText = z.object({
   name: singleLine(2, 100),
-  slug: slug.optional(),
   description: nullableField(singleLine(1, 500)).optional(),
+})
+
+export const createCategoryBody = z.object({
+  slug: slug.optional(),
   isActive: z.boolean().default(true),
+  translations: translationsBody(categoryText, { requireDefault: true }),
 })
 
 export const updateCategoryBody = z
   .object({
-    name: singleLine(2, 100).optional(),
     slug: slug.optional(),
-    description: nullableField(singleLine(1, 500)).optional(),
     isActive: z.boolean().optional(),
+    translations: translationsBody(categoryText, { requireDefault: false }).optional(),
   })
   .refine(atLeastOneField, atLeastOneFieldRule)
 
@@ -47,27 +54,29 @@ export const listServicesQuery = paginationQuery.extend({
   isFeatured: booleanFlag.optional(),
 })
 
-export const createServiceBody = z.object({
-  categoryId: z.uuid(),
+const serviceText = z.object({
   name: singleLine(2, 100),
-  slug: slug.optional(),
   summary: singleLine(1, 200),
   description: nullableField(multiLine(1, 5000)).optional(),
+})
+
+export const createServiceBody = z.object({
+  categoryId: z.uuid(),
+  slug: slug.optional(),
   imageId: nullableField(z.uuid()).optional(),
   isFeatured: z.boolean().default(false),
   isActive: z.boolean().default(true),
+  translations: translationsBody(serviceText, { requireDefault: true }),
 })
 
 export const updateServiceBody = z
   .object({
     categoryId: z.uuid().optional(),
-    name: singleLine(2, 100).optional(),
     slug: slug.optional(),
-    summary: singleLine(1, 200).optional(),
-    description: nullableField(multiLine(1, 5000)).optional(),
     imageId: nullableField(z.uuid()).optional(),
     isFeatured: z.boolean().optional(),
     isActive: z.boolean().optional(),
+    translations: translationsBody(serviceText, { requireDefault: false }).optional(),
   })
   .refine(atLeastOneField, atLeastOneFieldRule)
 
@@ -76,39 +85,40 @@ export const reorderServicesBody = reorderBody.extend({ categoryId: z.uuid() })
 
 // Prices
 
-const priceFields = {
+const priceText = z.object({
   label: singleLine(2, 100),
+  note: nullableField(singleLine(1, 200)).optional(),
+})
+
+const priceFields = {
   unit: z.enum(PRICE_UNITS),
   /** Integer Rupiah; 0 means free. */
   price: rupiahSchema,
   isStartingPrice: z.boolean(),
   minQuantity: nullableField(z.number().gt(0).max(10_000)),
   turnaroundHours: nullableField(z.number().int().min(1).max(8760)),
-  note: nullableField(singleLine(1, 200)),
   isActive: z.boolean(),
 }
 
 export const createPriceBody = z.object({
-  label: priceFields.label,
   unit: priceFields.unit,
   price: priceFields.price,
   isStartingPrice: priceFields.isStartingPrice.default(false),
   minQuantity: priceFields.minQuantity.optional(),
   turnaroundHours: priceFields.turnaroundHours.optional(),
-  note: priceFields.note.optional(),
   isActive: priceFields.isActive.default(true),
+  translations: translationsBody(priceText, { requireDefault: true }),
 })
 
 export const updatePriceBody = z
   .object({
-    label: priceFields.label.optional(),
     unit: priceFields.unit.optional(),
     price: priceFields.price.optional(),
     isStartingPrice: priceFields.isStartingPrice.optional(),
     minQuantity: priceFields.minQuantity.optional(),
     turnaroundHours: priceFields.turnaroundHours.optional(),
-    note: priceFields.note.optional(),
     isActive: priceFields.isActive.optional(),
+    translations: translationsBody(priceText, { requireDefault: false }).optional(),
   })
   .refine(atLeastOneField, atLeastOneFieldRule)
 

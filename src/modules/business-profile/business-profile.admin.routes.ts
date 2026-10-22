@@ -8,5 +8,11 @@ export function createBusinessProfileAdminRouter(
   const router = Router()
   router.get('/site', requireRole('OWNER'), controller.get)
   router.patch('/site', requireRole('OWNER'), controller.validateUpdate, controller.update)
+  router.delete(
+    '/site/translations/:locale',
+    requireRole('OWNER'),
+    controller.validateTranslation,
+    controller.removeTranslation,
+  )
   return router
 }

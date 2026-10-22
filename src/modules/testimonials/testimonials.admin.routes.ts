@@ -7,6 +7,7 @@ import {
   validateList,
   validateReorder,
   validateStatus,
+  validateTranslation,
   validateUpdate,
 } from './testimonials.admin.controller.js'
 
@@ -22,5 +23,11 @@ export function createTestimonialsAdminRouter(controller: TestimonialsAdminContr
   router.patch('/testimonials/:id', staff, validateUpdate, controller.update)
   router.patch('/testimonials/:id/status', staff, validateStatus, controller.updateStatus)
   router.delete('/testimonials/:id', staff, validateId, controller.remove)
+  router.delete(
+    '/testimonials/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeTranslation,
+  )
   return router
 }

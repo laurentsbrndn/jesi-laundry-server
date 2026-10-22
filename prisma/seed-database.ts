@@ -1,7 +1,9 @@
 import type { Logger } from 'pino'
+import { DEFAULT_LOCALE } from '../src/core/i18n/locales.js'
 import type { PrismaClient } from '../src/generated/prisma/client.js'
 import {
   BUSINESS_PROFILE,
+  BUSINESS_PROFILE_TEXTS,
   CATEGORIES,
   FAQS,
   OPERATING_HOURS,
@@ -14,6 +16,10 @@ export interface SeedAdmin {
   email: string
   passwordHash: string
 }
+
+/** One translation row per language of a `{ id: {...}, en: {...} }` map. */
+const textRows = <T extends object>(texts: Readonly<Record<string, T>>) =>
+  Object.entries(texts).map(([locale, text]) => ({ locale, ...text }))
 
 export type SeedSummary = Record<string, number>
 
@@ -59,7 +65,15 @@ export async function seedSampleContent(
   const count = summaryCounter(created)
 
   if ((await prisma.businessProfile.findUnique({ where: { id: 1 } })) === null) {
-    await prisma.businessProfile.create({ data: { id: 1, ...BUSINESS_PROFILE } })
+    await prisma.businessProfile.create({
+      data: {
+        id: 1,
+        ...BUSINESS_PROFILE,
+        translations: {
+          create: textRows(BUSINESS_PROFILE_TEXTS),
+        },
+      },
+    })
     count('businessProfile')
   }
 
@@ -89,7 +103,15 @@ export async function seedSampleContent(
   for (const category of CATEGORIES) {
     const existing = await prisma.serviceCategory.findUnique({ where: { slug: category.slug } })
     if (existing === null) {
-      const row = await prisma.serviceCategory.create({ data: { ...category } })
+      const row = await prisma.serviceCategory.create({
+        data: {
+          slug: category.slug,
+          sortOrder: category.sortOrder,
+          translations: {
+            create: textRows(category.texts),
+          },
+        },
+      })
       categoryIds.set(category.slug, row.id)
       count('serviceCategory')
     } else {
@@ -105,15 +127,19 @@ export async function seedSampleContent(
     await prisma.service.create({
       data: {
         categoryId,
-        name: service.name,
         slug: service.slug,
-        summary: service.summary,
         isFeatured: service.isFeatured,
         sortOrder: index + 1,
+        translations: {
+          create: textRows(service.texts),
+        },
         prices: {
-          create: service.prices.map((price, priceIndex) => ({
+          create: service.prices.map(({ texts, ...price }, priceIndex) => ({
             ...price,
             sortOrder: priceIndex + 1,
+            translations: {
+              create: textRows(texts),
+            },
           })),
         },
       },
@@ -123,8 +149,18 @@ export async function seedSampleContent(
   }
 
   for (const [index, faq] of FAQS.entries()) {
-    if ((await prisma.faq.findFirst({ where: { question: faq.question } })) === null) {
-      await prisma.faq.create({ data: { ...faq, sortOrder: index + 1 } })
+    const exists = await prisma.faq.findFirst({
+      where: { translations: { some: { locale: DEFAULT_LOCALE, question: faq.id.question } } },
+    })
+    if (exists === null) {
+      await prisma.faq.create({
+        data: {
+          sortOrder: index + 1,
+          translations: {
+            create: textRows({ id: faq.id, en: faq.en }),
+          },
+        },
+      })
       count('faq')
     }
   }

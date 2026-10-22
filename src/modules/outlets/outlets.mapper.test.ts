@@ -6,6 +6,7 @@ const defaults = {
   whatsappNumber: '+6281200000000',
   whatsappGreeting: 'Halo Jesi',
   timezone: 'Asia/Jakarta',
+  fallback: false,
 }
 
 function outletRow(overrides: Partial<OutletRow> = {}): OutletRow {

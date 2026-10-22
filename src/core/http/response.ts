@@ -14,9 +14,14 @@ export function created(res: Response, data: unknown, meta?: Record<string, unkn
   res.status(201).json(meta === undefined ? { data } : { data, meta })
 }
 
-export function paginated(res: Response, items: readonly unknown[], page: PageInput): void {
+export function paginated(
+  res: Response,
+  items: readonly unknown[],
+  page: PageInput,
+  extraMeta?: Record<string, unknown>,
+): void {
   const totalPages = page.total === 0 ? 0 : Math.ceil(page.total / page.pageSize)
-  ok(res, items, { ...page, totalPages })
+  ok(res, items, { ...page, totalPages, ...extraMeta })
 }
 
 export function noContent(res: Response): void {

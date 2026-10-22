@@ -1,22 +1,20 @@
 model Service {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  categoryId  String   @map("category_id") @db.Uuid
-  name        String   @db.VarChar(100)
-  slug        String   @unique @db.VarChar(120)
-  summary     String   @db.VarChar(200)
-  description String?  @db.Text
-  imageId     String?  @map("image_id") @db.Uuid
-  isFeatured  Boolean  @default(false) @map("is_featured")
-  isActive    Boolean  @default(true) @map("is_active")
-  sortOrder   Int      @default(0) @map("sort_order")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         String   @id @default(uuid(7)) @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  slug       String   @unique @db.VarChar(120)
+  imageId    String?  @map("image_id") @db.Uuid
+  isFeatured Boolean  @default(false) @map("is_featured")
+  isActive   Boolean  @default(true) @map("is_active")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  category     ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  image        MediaAsset?     @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  category     ServiceCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  image        MediaAsset?          @relation(fields: [imageId], references: [id], onDelete: SetNull)
   prices       ServicePrice[]
   testimonials Testimonial[]
   inquiries    Inquiry[]
+  translations ServiceTranslation[]
 
   @@index([categoryId, isActive, sortOrder])
   @@index([isFeatured, isActive])

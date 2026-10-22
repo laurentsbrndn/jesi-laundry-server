@@ -1,0 +1,15 @@
+/// Gallery caption in one language.
+model GalleryItemTranslation {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  galleryItemId String   @map("gallery_item_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale        String   @db.VarChar(12)
+  caption       String?  @db.VarChar(200)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  galleryItem GalleryItem @relation(fields: [galleryItemId], references: [id], onDelete: Cascade)
+
+  @@unique([galleryItemId, locale])
+  @@map("gallery_item_translations")
+}

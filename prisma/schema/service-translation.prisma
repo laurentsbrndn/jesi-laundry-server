@@ -1,0 +1,17 @@
+/// Visitor-facing text of a service in one language.
+model ServiceTranslation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  serviceId   String   @map("service_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale      String   @db.VarChar(12)
+  name        String   @db.VarChar(100)
+  summary     String   @db.VarChar(200)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, locale])
+  @@map("service_translations")
+}

@@ -36,6 +36,8 @@ export interface OutletDto {
     closesAt: string | null
   }[]
   photo: MediaDto | null
+  /** True when the WhatsApp greeting is in the default language because the requested one is missing. */
+  fallback: boolean
 }
 
 export interface OutletDetailDto extends OutletDto {
@@ -90,6 +92,7 @@ export function toOutletDto(row: OutletRow, defaults: ContactDefaults): OutletDt
           : minutesToHHmm(hours.closesAtMinute),
     })),
     photo: toNullableMediaDto(row.photo),
+    fallback: defaults.fallback,
   }
 }
 

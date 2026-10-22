@@ -1,20 +1,19 @@
 /// rating 1..5 (validated in Zod). Only APPROVED testimonials are public.
 model Testimonial {
-  id            String            @id @default(uuid(7)) @db.Uuid
-  customerName  String            @map("customer_name") @db.VarChar(100)
-  customerLabel String?           @map("customer_label") @db.VarChar(100)
-  rating        Int               @db.SmallInt
-  content       String            @db.VarChar(1000)
-  avatarId      String?           @map("avatar_id") @db.Uuid
-  serviceId     String?           @map("service_id") @db.Uuid
-  status        TestimonialStatus @default(PENDING)
-  isFeatured    Boolean           @default(false) @map("is_featured")
-  sortOrder     Int               @default(0) @map("sort_order")
-  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id           String            @id @default(uuid(7)) @db.Uuid
+  customerName String            @map("customer_name") @db.VarChar(100)
+  rating       Int               @db.SmallInt
+  avatarId     String?           @map("avatar_id") @db.Uuid
+  serviceId    String?           @map("service_id") @db.Uuid
+  status       TestimonialStatus @default(PENDING)
+  isFeatured   Boolean           @default(false) @map("is_featured")
+  sortOrder    Int               @default(0) @map("sort_order")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  avatar  MediaAsset? @relation(fields: [avatarId], references: [id], onDelete: SetNull)
-  service Service?    @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  avatar       MediaAsset?              @relation(fields: [avatarId], references: [id], onDelete: SetNull)
+  service      Service?                 @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  translations TestimonialTranslation[]
 
   @@index([status, isFeatured, sortOrder])
   @@index([avatarId])

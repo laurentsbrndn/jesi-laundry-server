@@ -1,5 +1,6 @@
 import type { Actor } from '../../core/auth/actor.js'
 import type { TransactionRunner } from '../../core/db/transaction.js'
+import { assertNotDefaultLocale, translationLocales } from '../../core/i18n/admin.js'
 import { NotFoundError, ValidationError } from '../../core/errors/app-error.js'
 import { definedFields } from '../../core/utils/object.js'
 import { applyReorder, findUnknownIds } from '../../core/utils/reorder.js'
@@ -72,12 +73,11 @@ export function createTestimonialsAdminService({
           {
             customerName: input.customerName,
             rating: input.rating,
-            content: input.content,
+            translations: input.translations,
             status: input.status,
             isFeatured: input.isFeatured,
             sortOrder: await repository.nextSortOrder(tx),
             ...definedFields({
-              customerLabel: input.customerLabel,
               avatarId: input.avatarId,
               serviceId: input.serviceId,
             }),
@@ -90,7 +90,10 @@ export function createTestimonialsAdminService({
             action: 'CREATE',
             entityType,
             entityId: created.id,
-            metadata: { fields: Object.keys(definedFields(input)) },
+            metadata: {
+              fields: Object.keys(definedFields(input)),
+              locales: translationLocales(input.translations),
+            },
             ipHash: actor.ipHash,
           },
           tx,
@@ -106,18 +109,19 @@ export function createTestimonialsAdminService({
       input: UpdateTestimonialBody,
     ): Promise<TestimonialAdminDto> {
       await assertMediaExists({ avatarId: input.avatarId })
-      const changes: TestimonialChanges = definedFields(input)
+      const { translations, ...scalars } = input
+      const changes: TestimonialChanges = definedFields(scalars)
       const row = await transaction(async (tx) => {
         if ((await repository.find(id, tx)) === null) throw notFound()
         await assertServiceExists(input.serviceId, tx)
-        const updated = await repository.update(id, changes, tx)
+        const updated = await repository.update(id, changes, translations, tx)
         await audit.record(
           {
             adminUserId: actor.id,
             action: 'UPDATE',
             entityType,
             entityId: id,
-            metadata: { fields: Object.keys(changes) },
+            metadata: { fields: Object.keys(changes), locales: translationLocales(translations) },
             ipHash: actor.ipHash,
           },
           tx,
@@ -137,7 +141,7 @@ export function createTestimonialsAdminService({
         const current = await repository.find(id, tx)
         if (current === null) throw notFound()
         if (current.status === status) return current
-        const updated = await repository.update(id, { status }, tx)
+        const updated = await repository.update(id, { status }, undefined, tx)
         await audit.record(
           {
             adminUserId: actor.id,
@@ -164,6 +168,27 @@ export function createTestimonialsAdminService({
             action: 'DELETE',
             entityType,
             entityId: id,
+            ipHash: actor.ipHash,
+          },
+          tx,
+        )
+      })
+    },
+
+    async removeTranslation(actor: Actor, id: string, locale: string): Promise<void> {
+      assertNotDefaultLocale(locale)
+      await transaction(async (tx) => {
+        if ((await repository.find(id, tx)) === null) throw notFound()
+        if ((await repository.deleteTranslation(id, locale, tx)) === 0) {
+          throw new NotFoundError('Translation not found')
+        }
+        await audit.record(
+          {
+            adminUserId: actor.id,
+            action: 'UPDATE',
+            entityType,
+            entityId: id,
+            metadata: { fields: ['translations'], removedLocale: locale },
             ipHash: actor.ipHash,
           },
           tx,

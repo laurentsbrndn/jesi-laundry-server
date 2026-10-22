@@ -6,6 +6,7 @@ import {
   validateId,
   validateList,
   validateReorder,
+  validateTranslation,
   validateUpdate,
 } from './faqs.admin.controller.js'
 
@@ -20,5 +21,11 @@ export function createFaqsAdminRouter(controller: FaqsAdminController): Router {
   router.get('/faqs/:id', staff, validateId, controller.get)
   router.patch('/faqs/:id', staff, validateUpdate, controller.update)
   router.delete('/faqs/:id', staff, validateId, controller.remove)
+  router.delete(
+    '/faqs/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeTranslation,
+  )
   return router
 }

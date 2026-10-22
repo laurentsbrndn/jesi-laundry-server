@@ -3,12 +3,13 @@ import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import { slugParams } from '../../core/utils/slug.js'
 import {
   CACHE_NOTE,
-  dataOf,
+  localizedDataOf,
   describesDto,
   errorResponses,
   jsonResponse,
   nullableMedia,
 } from '../../openapi/common.js'
+import { langQuery } from '../../core/i18n/schema.js'
 import type { OutletDetailDto, OutletDto } from './outlets.mapper.js'
 
 const operatingHour = z.strictObject({
@@ -48,6 +49,10 @@ export const outletSchema = describesDto<OutletDto>()(
       timezone: z.string(),
       operatingHours: z.array(operatingHour),
       photo: nullableMedia,
+      fallback: z.boolean().meta({
+        description:
+          'True when a text is in the default language because the requested one is missing.',
+      }),
     })
     .meta({ id: 'Outlet' }),
 )
@@ -72,9 +77,13 @@ export const outletsPaths: ZodOpenApiPathsObject = {
       operationId: 'listOutlets',
       tags: ['Outlets'],
       summary: 'Active outlets',
-      description: `The primary outlet comes first. ${CACHE_NOTE}`,
+      description: `The primary outlet comes first. The language only affects the WhatsApp greeting. ${CACHE_NOTE}`,
+      requestParams: { query: langQuery },
       responses: {
-        '200': jsonResponse('Active outlets in display order', dataOf(z.array(outletSchema))),
+        '200': jsonResponse(
+          'Active outlets in display order',
+          localizedDataOf(z.array(outletSchema)),
+        ),
         ...errorResponses(429),
       },
     },
@@ -85,9 +94,9 @@ export const outletsPaths: ZodOpenApiPathsObject = {
       tags: ['Outlets'],
       summary: 'One active outlet with its service areas',
       description: CACHE_NOTE,
-      requestParams: { path: slugParams },
+      requestParams: { path: slugParams, query: langQuery },
       responses: {
-        '200': jsonResponse('The outlet', dataOf(outletDetailSchema)),
+        '200': jsonResponse('The outlet', localizedDataOf(outletDetailSchema)),
         ...errorResponses(400, 404, 429),
       },
     },

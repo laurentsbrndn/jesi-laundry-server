@@ -11,6 +11,7 @@ import {
   createSessionRow,
 } from '../helpers/admin.js'
 import { createTestPrisma, hasTestDatabase, resetDatabase } from '../helpers/db.js'
+import { inIndonesian } from '../helpers/translations.js'
 import {
   createCategory,
   createMedia,
@@ -24,7 +25,7 @@ const MISSING = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 
 interface CategoryBody {
   id: string
-  name: string
+  translations: Record<string, { name: string; description: string | null }>
   slug: string
   isActive: boolean
   sortOrder: number
@@ -33,7 +34,7 @@ interface CategoryBody {
 interface ServiceBody {
   id: string
   categoryId: string
-  name: string
+  translations: Record<string, { name: string; summary: string; description: string | null }>
   slug: string
   isActive: boolean
   isFeatured: boolean
@@ -44,13 +45,21 @@ interface ServiceBody {
 }
 interface PriceBody {
   id: string
-  label: string
+  translations: Record<string, { label: string; note: string | null }>
   unit: string
   price: number
   isActive: boolean
   sortOrder: number
   minQuantity: number | null
   turnaroundHours: number | null
+}
+
+/** Tests write `{ name, summary }`; the API takes the texts in `translations.id`. */
+function textsInIndonesian(path: string, body: unknown): unknown {
+  if (/\/prices$|^\/service-prices\//.test(path)) return inIndonesian(body, ['label', 'note'])
+  if (path.startsWith('/service-categories')) return inIndonesian(body, ['name', 'description'])
+  if (path.startsWith('/services')) return inIndonesian(body, ['name', 'summary', 'description'])
+  return body
 }
 
 describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => {
@@ -79,7 +88,9 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
         [method](`/api/v1/admin${path}`)
         .set('Cookie', cookie)
         .set('X-Real-IP', IP)
-      return method === 'get' ? req : req.set('Origin', ALLOWED_ORIGIN).send(body as object)
+      return method === 'get'
+        ? req
+        : req.set('Origin', ALLOWED_ORIGIN).send(textsInIndonesian(path, body) as object)
     }
     return { admin, app, cookie, call }
   }
@@ -144,7 +155,7 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
 
       expect(first.status).toBe(201)
       expect(bodyOf<CategoryBody>(first)).toMatchObject({
-        name: 'Sepatu & Tas',
+        translations: { id: { name: 'Sepatu & Tas' } },
         slug: 'sepatu-tas',
         isActive: true,
         sortOrder: 1,
@@ -183,7 +194,8 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
       await createCategory(prisma, { name: 'Tutup', slug: 'tutup', sortOrder: 3, isActive: false })
       await createService(prisma, kiloan.id)
       const { call } = await as()
-      const names = (res: { body: unknown }) => bodyOf<CategoryBody[]>(res).map((c) => c.name)
+      const names = (res: { body: unknown }) =>
+        bodyOf<CategoryBody[]>(res).map((c) => c.translations.id?.name)
 
       const all = await call('get', '/service-categories')
       const inactive = await call('get', '/service-categories?isActive=false')
@@ -210,13 +222,17 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
 
       const got = await call('get', `/service-categories/${kiloan.id}`)
       const updated = await call('patch', `/service-categories/${kiloan.id}`, {
+        name: 'Kiloan',
         description: 'Per kilogram',
       })
-      const cleared = await call('patch', `/service-categories/${kiloan.id}`, { description: null })
+      const cleared = await call('patch', `/service-categories/${kiloan.id}`, {
+        name: 'Kiloan',
+        description: null,
+      })
 
       expect(bodyOf<CategoryBody>(got).id).toBe(kiloan.id)
-      expect(bodyOf<{ description: string }>(updated).description).toBe('Per kilogram')
-      expect(bodyOf<{ description: null }>(cleared).description).toBeNull()
+      expect(bodyOf<CategoryBody>(updated).translations.id?.description).toBe('Per kilogram')
+      expect(bodyOf<CategoryBody>(cleared).translations.id?.description).toBeNull()
       expect(
         (await call('patch', `/service-categories/${kiloan.id}`, { slug: 'satuan' })).status,
       ).toBe(409)
@@ -229,16 +245,16 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
         ).status,
       ).toBe(200)
       expect((await call('patch', `/service-categories/${kiloan.id}`, {})).status).toBe(400)
-      expect((await call('patch', `/service-categories/${MISSING}`, { name: 'Baru' })).status).toBe(
-        404,
-      )
+      expect(
+        (await call('patch', `/service-categories/${MISSING}`, { isActive: false })).status,
+      ).toBe(404)
       expect((await call('get', `/service-categories/${MISSING}`)).status).toBe(404)
       expect((await call('get', '/service-categories/not-a-uuid')).status).toBe(400)
       const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: 'asc' } })
       expect(logs[0]).toMatchObject({
         adminUserId: admin.id,
         action: 'UPDATE',
-        metadata: { fields: ['description'] },
+        metadata: { fields: [], locales: ['id'] },
       })
       expect(JSON.stringify(logs)).not.toContain('Per kilogram')
     })
@@ -300,7 +316,7 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
       expect(res.status).toBe(201)
       expect(bodyOf<ServiceBody>(res)).toMatchObject({
         categoryId: category.id,
-        name: 'Bed Cover',
+        translations: { id: { name: 'Bed Cover', summary: 'Cuci bed cover' } },
         slug: 'bed-cover',
         isActive: true,
         isFeatured: true,
@@ -404,7 +420,8 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
         [],
       )
       const { call } = await as()
-      const names = (res: { body: unknown }) => bodyOf<ServiceBody[]>(res).map((s) => s.name)
+      const names = (res: { body: unknown }) =>
+        bodyOf<ServiceBody[]>(res).map((s) => s.translations.id?.name)
 
       const all = await call('get', '/services')
       const byCategory = await call('get', `/services?categoryId=${satuan.id}`)
@@ -433,7 +450,9 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
 
       const res = await call('get', `/services/${service.id}`)
 
-      expect(bodyOf<ServiceBody>(res).prices?.map((p) => [p.label, p.isActive])).toEqual([
+      expect(
+        bodyOf<ServiceBody>(res).prices?.map((p) => [p.translations.id?.label, p.isActive]),
+      ).toEqual([
         ['Reguler', true],
         ['Lama', false],
       ])
@@ -454,23 +473,25 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
       const { call } = await as()
 
       const res = await call('patch', `/services/${service.id}`, {
+        name: 'Lama',
+        summary: 'Ringkasan layanan',
         description: null,
         imageId: null,
         isFeatured: true,
       })
 
       expect(bodyOf<ServiceBody>(res)).toMatchObject({
-        name: 'Lama',
+        translations: { id: { name: 'Lama', description: null } },
         slug: 'lama',
         isFeatured: true,
         image: null,
       })
       const row = await prisma.service.findUniqueOrThrow({ where: { id: service.id } })
-      expect(row).toMatchObject({ description: null, imageId: null })
+      expect(row).toMatchObject({ imageId: null })
       const log = await prisma.auditLog.findFirstOrThrow({
         where: { entityType: 'service', action: 'UPDATE' },
       })
-      expect(log.metadata).toEqual({ fields: ['description', 'imageId', 'isFeatured'] })
+      expect(log.metadata).toEqual({ fields: ['imageId', 'isFeatured'], locales: ['id'] })
     })
 
     it("answers 409 for another service's slug and allows keeping its own", async () => {
@@ -481,9 +502,9 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
 
       expect((await call('patch', `/services/${first.id}`, { slug: 'kedua' })).status).toBe(409)
       expect(
-        (await call('patch', `/services/${first.id}`, { slug: 'pertama', name: 'Baru' })).status,
+        (await call('patch', `/services/${first.id}`, { slug: 'pertama', isActive: false })).status,
       ).toBe(200)
-      expect((await call('patch', `/services/${MISSING}`, { name: 'Baru' })).status).toBe(404)
+      expect((await call('patch', `/services/${MISSING}`, { isActive: false })).status).toBe(404)
     })
 
     it('moves a service to another category, last in its order, and refuses a missing category', async () => {
@@ -598,6 +619,7 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
       )
       const updated = await call('patch', `/service-prices/${priceId}`, {
         price: 30000,
+        label: 'Reguler 2 hari',
         note: null,
       })
       const list = await call('get', `/services/${service.id}/prices`)
@@ -605,7 +627,7 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
 
       expect(created.status).toBe(201)
       expect(bodyOf<PriceBody>(created)).toMatchObject({
-        label: 'Reguler 2 hari',
+        translations: { id: { label: 'Reguler 2 hari', note: 'Termasuk lipat' } },
         unit: 'ITEM',
         price: 25000,
         minQuantity: 2.5,
@@ -613,7 +635,7 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
         sortOrder: 1,
       })
       expect(bodyOf<PriceBody>(updated)).toMatchObject({ price: 30000 })
-      expect(bodyOf<PriceBody[]>(list).map((p) => [p.label, p.isActive])).toEqual([
+      expect(bodyOf<PriceBody[]>(list).map((p) => [p.translations.id?.label, p.isActive])).toEqual([
         ['Reguler 2 hari', true],
         ['Lama', false],
       ])
@@ -812,6 +834,164 @@ describe.skipIf(!hasTestDatabase)('admin catalog API (Neon test branch)', () => 
       await call('patch', `/service-categories/${category.id}`, { isActive: true })
       await call('patch', `/services/${service.id}`, { isActive: false })
       expect((await request(app).get('/api/v1/services/bed-cover')).status).toBe(404)
+    })
+  })
+
+  describe('translations', () => {
+    const english = { name: 'Wash and Iron', summary: 'Washed and ironed' }
+
+    it('creates a service with its default and English texts, prices included', async () => {
+      const category = await createCategory(prisma)
+      const { call } = await as()
+
+      const created = await call('post', '/services', {
+        categoryId: category.id,
+        translations: {
+          id: { name: 'Cuci Setrika', summary: 'Dicuci dan disetrika' },
+          en: english,
+        },
+      })
+      const price = await call('post', `/services/${bodyOf<ServiceBody>(created).id}/prices`, {
+        unit: 'KG',
+        price: 8000,
+        translations: { id: { label: 'Reguler' }, en: { label: 'Regular', note: 'Min. 3 kg' } },
+      })
+
+      expect(created.status).toBe(201)
+      expect(Object.keys(bodyOf<ServiceBody>(created).translations)).toEqual(['id', 'en'])
+      expect(bodyOf<ServiceBody>(created).slug).toBe('cuci-setrika')
+      expect(bodyOf<PriceBody>(price).translations.en).toEqual({
+        label: 'Regular',
+        note: 'Min. 3 kg',
+      })
+    })
+
+    it('rejects a create without the default language or with an unsupported one', async () => {
+      const category = await createCategory(prisma)
+      const { call } = await as()
+
+      const noDefault = await call('post', '/services', {
+        categoryId: category.id,
+        translations: { en: english },
+      })
+      const unsupported = await call('post', '/services', {
+        categoryId: category.id,
+        translations: { id: { name: 'Cuci', summary: 'Ok' }, fr: english },
+      })
+
+      expect(noDefault.status).toBe(400)
+      expect(unsupported.status).toBe(400)
+      expect(JSON.stringify(unsupported.body)).toContain('translations.fr')
+      expect(await prisma.service.count()).toBe(0)
+    })
+
+    it('shows each language to visitors with a fallback for the missing one', async () => {
+      const category = await createCategory(prisma, { moreTexts: { en: { name: 'By the Kilo' } } })
+      const { call, app } = await as()
+      await call('post', '/services', {
+        categoryId: category.id,
+        translations: { id: { name: 'Cuci Setrika', summary: 'S' }, en: english },
+      })
+      await call('post', '/services', {
+        categoryId: category.id,
+        translations: { id: { name: 'Hanya Indonesia', summary: 'S' } },
+      })
+
+      const res = await request(app).get('/api/v1/services?lang=en')
+
+      expect(
+        bodyOf<{ name: string; fallback: boolean }[]>(res).map((s) => [s.name, s.fallback]),
+      ).toEqual([
+        ['Wash and Iron', false],
+        ['Hanya Indonesia', true],
+      ])
+    })
+
+    it('adds a language with PATCH, searches in every language, and removes one again', async () => {
+      const category = await createCategory(prisma)
+      const service = await createService(prisma, category.id, { name: 'Cuci Setrika' })
+      const { call } = await as()
+
+      await call('patch', `/services/${service.id}`, { translations: { en: english } })
+      const search = await call('get', '/services?q=ironed')
+      const removed = await call('delete', `/services/${service.id}/translations/en`)
+
+      expect(search.status).toBe(200)
+      expect(bodyOf<ServiceBody[]>(await call('get', '/services?q=wash')).length).toBe(0)
+      expect(removed.status).toBe(204)
+      expect((await call('delete', `/services/${service.id}/translations/id`)).status).toBe(400)
+      expect(await prisma.serviceTranslation.count({ where: { serviceId: service.id } })).toBe(1)
+    })
+
+    it('writes all languages of a price atomically: a label conflict saves nothing', async () => {
+      const category = await createCategory(prisma)
+      const service = await createService(prisma, category.id, {}, [
+        { label: 'Reguler', price: 1, moreTexts: { en: { label: 'Regular' } } },
+        { label: 'Express', price: 2 },
+      ])
+      const express = await prisma.servicePrice.findFirstOrThrow({
+        where: { serviceId: service.id, translations: { some: { label: 'Express' } } },
+      })
+      const { call } = await as()
+
+      const res = await call('patch', `/service-prices/${express.id}`, {
+        price: 999,
+        translations: { id: { label: 'Express' }, en: { label: 'regular' } },
+      })
+
+      expect(res.status).toBe(409)
+      expect(
+        await prisma.servicePrice.findUniqueOrThrow({ where: { id: express.id } }),
+      ).toMatchObject({ price: 2 })
+      expect(
+        await prisma.servicePriceTranslation.count({ where: { servicePriceId: express.id } }),
+      ).toBe(1)
+    })
+
+    it('keeps price labels unique per language only', async () => {
+      const category = await createCategory(prisma)
+      const service = await createService(prisma, category.id, {}, [
+        { label: 'Reguler', price: 1, moreTexts: { en: { label: 'Regular' } } },
+      ])
+      const { call } = await as()
+
+      const sameLabelOtherLanguage = await call('post', `/services/${service.id}/prices`, {
+        unit: 'KG',
+        price: 5,
+        translations: { id: { label: 'Cepat' }, en: { label: 'Reguler' } },
+      })
+
+      expect(sameLabelOtherLanguage.status).toBe(201)
+    })
+
+    it('deletes a category translation, and the default one only through deleting the category', async () => {
+      const category = await createCategory(prisma, { moreTexts: { en: { name: 'Kilo' } } })
+      const { call } = await as()
+
+      expect(
+        (await call('delete', `/service-categories/${category.id}/translations/en`)).status,
+      ).toBe(204)
+      expect(
+        (await call('delete', `/service-categories/${category.id}/translations/id`)).status,
+      ).toBe(400)
+      expect((await call('delete', `/service-categories/${MISSING}/translations/en`)).status).toBe(
+        404,
+      )
+      expect((await call('delete', `/service-categories/${category.id}`)).status).toBe(204)
+      expect(await prisma.serviceCategoryTranslation.count()).toBe(0)
+    })
+
+    it('removes price translations together with the price and the service', async () => {
+      const category = await createCategory(prisma)
+      const service = await createService(prisma, category.id, {}, [
+        { label: 'Reguler', price: 1, moreTexts: { en: { label: 'Regular' } } },
+      ])
+      const { call } = await as()
+
+      await call('delete', `/services/${service.id}`)
+
+      expect(await prisma.servicePriceTranslation.count()).toBe(0)
+      expect(await prisma.serviceTranslation.count()).toBe(0)
     })
   })
 })

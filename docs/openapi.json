@@ -144,6 +144,18 @@
         ],
         "summary": "Everything the homepage needs in one request",
         "description": "Business profile, primary outlet, up to 8 featured services, up to 6 featured testimonials, running promotions, and published FAQs. Answers 404 until the business profile is set up. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "The homepage bundle",
@@ -154,10 +166,14 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/SiteBundle"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -205,6 +221,18 @@
         ],
         "summary": "schema.org JSON-LD for the business",
         "description": "A LocalBusiness object to embed in a script tag of type application/ld+json. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "The JSON-LD object",
@@ -220,10 +248,14 @@
                       },
                       "additionalProperties": {},
                       "description": "A schema.org LocalBusiness JSON-LD object."
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -270,7 +302,19 @@
           "Outlets"
         ],
         "summary": "Active outlets",
-        "description": "The primary outlet comes first. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "description": "The primary outlet comes first. The language only affects the WhatsApp greeting. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Active outlets in display order",
@@ -284,10 +328,14 @@
                       "items": {
                         "$ref": "#/components/schemas/Outlet"
                       }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -335,6 +383,16 @@
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
             },
             "required": true
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
           }
         ],
         "responses": {
@@ -347,10 +405,14 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/OutletDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -400,6 +462,57 @@
         }
       }
     },
+    "/locales": {
+      "get": {
+        "operationId": "listLocales",
+        "tags": [
+          "Site"
+        ],
+        "summary": "Supported languages and the default language",
+        "description": "Other public endpoints take `?lang=<code>`; a code that is not listed here answers 400. Not language dependent. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "responses": {
+          "200": {
+            "description": "The languages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Locales"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests (RATE_LIMITED); see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/service-categories": {
       "get": {
         "operationId": "listServiceCategories",
@@ -408,6 +521,18 @@
         ],
         "summary": "Active categories with their active services and prices",
         "description": "At most 100 categories and 100 services per category. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Categories in display order",
@@ -421,10 +546,14 @@
                       "items": {
                         "$ref": "#/components/schemas/ServiceCategory"
                       }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -502,6 +631,16 @@
                 "false"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
           }
         ],
         "responses": {
@@ -519,7 +658,7 @@
                       }
                     },
                     "meta": {
-                      "$ref": "#/components/schemas/PageMeta"
+                      "$ref": "#/components/schemas/LocalizedPageMeta"
                     }
                   },
                   "required": [
@@ -582,6 +721,16 @@
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
             },
             "required": true
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
           }
         ],
         "responses": {
@@ -594,10 +743,14 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/ServiceDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -686,6 +839,16 @@
                 "false"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
           }
         ],
         "responses": {
@@ -703,7 +866,7 @@
                       }
                     },
                     "meta": {
-                      "$ref": "#/components/schemas/PageMeta"
+                      "$ref": "#/components/schemas/LocalizedPageMeta"
                     }
                   },
                   "required": [
@@ -776,6 +939,16 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
           }
         ],
         "responses": {
@@ -793,7 +966,7 @@
                       }
                     },
                     "meta": {
-                      "$ref": "#/components/schemas/PageMeta"
+                      "$ref": "#/components/schemas/LocalizedPageMeta"
                     }
                   },
                   "required": [
@@ -846,6 +1019,18 @@
         ],
         "summary": "Published FAQs",
         "description": "In display order, at most 100. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Published FAQs",
@@ -859,10 +1044,14 @@
                       "items": {
                         "$ref": "#/components/schemas/Faq"
                       }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -900,6 +1089,18 @@
         ],
         "summary": "Promotions running now",
         "description": "Active promotions whose start and end window contains the current time. Public and CDN-cacheable for 60 seconds, so an admin edit can take up to a minute to appear.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "id",
+              "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches.",
+              "type": "string"
+            },
+            "description": "Language of the texts: a code from GET /locales. Defaults to the default language. Always send it: the URL, including this parameter, is what the CDN caches."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Running promotions",
@@ -913,10 +1114,14 @@
                       "items": {
                         "$ref": "#/components/schemas/Promotion"
                       }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/LocaleMeta"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "meta"
                   ],
                   "additionalProperties": false
                 }
@@ -1525,7 +1730,7 @@
           "Business profile"
         ],
         "summary": "Change the business profile (creates it when missing)",
-        "description": "Role: OWNER only. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Send only the fields to change; `null` or an empty string clears an optional field. Creating the profile needs `name` and `whatsappNumber`; neither can be cleared. Social links must be https URLs on the platform’s own domains. `logoId` and `ogImageId` must be existing media (400 on the field otherwise).",
+        "description": "Role: OWNER only. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Send only the fields to change; `null` or an empty string clears an optional field. Creating the profile needs `name` and `whatsappNumber`; neither can be cleared. Social links must be https URLs on the platform’s own domains. `logoId` and `ogImageId` must be existing media (400 on the field otherwise). Texts that depend on the language (tagline, about, WhatsApp greeting, SEO title and description) go in `translations`; creating the profile also needs the default language there. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -1554,45 +1759,9 @@
                       }
                     ]
                   },
-                  "tagline": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 160,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "about": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "whatsappNumber": {
                     "type": "string",
                     "maxLength": 30
-                  },
-                  "whatsappGreeting": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 300,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "phone": {
                     "anyOf": [
@@ -1678,30 +1847,6 @@
                     "type": "string",
                     "maxLength": 50
                   },
-                  "metaTitle": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 70,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "metaDescription": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 160,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "logoId": {
                     "anyOf": [
                       {
@@ -1725,6 +1870,77 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "tagline": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 160,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "about": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "whatsappGreeting": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "metaTitle": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 70,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "metaDescription": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 160,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1783,6 +1999,86 @@
           },
           "413": {
             "description": "Request body is larger than 100 kB (PAYLOAD_TOO_LARGE)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/site/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteBusinessProfileTranslation",
+        "tags": [
+          "Business profile"
+        ],
+        "summary": "Delete one language of the business profile",
+        "description": "Role: OWNER only. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3731,7 +4027,7 @@
           "Catalog (admin)"
         ],
         "summary": "Create a category",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The slug is generated from the name and made unique; a supplied slug that is taken is 409.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The slug is generated from the default-language name and made unique; a supplied slug that is taken is 409. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -3743,35 +4039,49 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                   },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
                   }
                 },
                 "required": [
-                  "name"
+                  "translations"
                 ]
               }
             }
@@ -4057,7 +4367,7 @@
           "Catalog (admin)"
         ],
         "summary": "Change a category",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deactivating a category hides its services from the public API without changing them.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deactivating a category hides its services from the public API without changing them. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -4081,30 +4391,44 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                   },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isActive": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
                   }
                 }
               }
@@ -4444,7 +4768,7 @@
           "Catalog (admin)"
         ],
         "summary": "Create a service",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Prices are added afterwards with POST /admin/services/{id}/prices. The category and the image must exist (400 on the field). An active service without an active price is saved, and `meta.warnings` says so.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Prices are added afterwards with POST /admin/services/{id}/prices. The category and the image must exist (400 on the field). An active service without an active price is saved, and `meta.warnings` says so. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -4461,32 +4785,10 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
-                  "name": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "summary": {
-                    "minLength": 1,
-                    "maxLength": 200,
-                    "type": "string"
-                  },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "imageId": {
                     "anyOf": [
@@ -4507,12 +4809,48 @@
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "summary": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "summary"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "categoryId",
-                  "name",
-                  "summary"
+                  "translations"
                 ]
               }
             }
@@ -4817,7 +5155,7 @@
           "Catalog (admin)"
         ],
         "summary": "Change a service",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Changing `categoryId` moves it to the end of the new category. An active service without an active price is saved, and `meta.warnings` says so.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Changing `categoryId` moves it to the end of the new category. An active service without an active price is saved, and `meta.warnings` says so. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -4846,32 +5184,10 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
-                  "name": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "summary": {
-                    "minLength": 1,
-                    "maxLength": 200,
-                    "type": "string"
-                  },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "imageId": {
                     "anyOf": [
@@ -4890,6 +5206,43 @@
                   },
                   "isActive": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "summary": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "summary"
+                      ]
+                    }
                   }
                 }
               }
@@ -5178,7 +5531,7 @@
           "Catalog (admin)"
         ],
         "summary": "Add a price variant",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The label must be unique within the service, ignoring letter case (409). A price of 0 means free. `minQuantity` is above 0; `turnaroundHours` is 1 to 8760.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The label must be unique within the service per language, ignoring letter case (409). A price of 0 means free. `minQuantity` is above 0; `turnaroundHours` is 1 to 8760. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -5202,11 +5555,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "label": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "unit": {
                     "type": "string",
                     "enum": [
@@ -5250,27 +5598,46 @@
                       }
                     ]
                   },
-                  "note": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    }
                   }
                 },
                 "required": [
-                  "label",
                   "unit",
-                  "price"
+                  "price",
+                  "translations"
                 ]
               }
             }
@@ -5495,7 +5862,7 @@
           "Catalog (admin)"
         ],
         "summary": "Change a price variant",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deactivating the last active price of an active service is saved with a `meta.warnings` entry.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deactivating the last active price of an active service is saved with a `meta.warnings` entry. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -5519,11 +5886,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "label": {
-                    "minLength": 2,
-                    "maxLength": 100,
-                    "type": "string"
-                  },
                   "unit": {
                     "type": "string",
                     "enum": [
@@ -5566,20 +5928,39 @@
                       }
                     ]
                   },
-                  "note": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isActive": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "minLength": 2,
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "note": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "label"
+                      ]
+                    }
                   }
                 }
               }
@@ -5701,6 +6082,276 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/service-categories/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteServiceCategoryTranslation",
+        "tags": [
+          "Catalog (admin)"
+        ],
+        "summary": "Delete one language of a category",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/services/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteServiceTranslation",
+        "tags": [
+          "Catalog (admin)"
+        ],
+        "summary": "Delete one language of a service",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/service-prices/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deletePriceTranslation",
+        "tags": [
+          "Catalog (admin)"
+        ],
+        "summary": "Delete one language of a price",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
             },
             "required": true
           }
@@ -5913,7 +6564,7 @@
           "Testimonials (admin)"
         ],
         "summary": "Add a testimonial",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. There is no public submission form, so a testimonial added here is APPROVED unless `status` says otherwise. The service and avatar must exist (400 on the field).",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. There is no public submission form, so a testimonial added here is APPROVED unless `status` says otherwise. The service and avatar must exist (400 on the field). `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -5930,27 +6581,10 @@
                     "maxLength": 100,
                     "type": "string"
                   },
-                  "customerLabel": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 100,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "rating": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 5
-                  },
-                  "content": {
-                    "minLength": 1,
-                    "maxLength": 1000,
-                    "type": "string"
                   },
                   "avatarId": {
                     "anyOf": [
@@ -5988,12 +6622,43 @@
                       "APPROVED",
                       "REJECTED"
                     ]
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "customerLabel": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "content": {
+                          "minLength": 1,
+                          "maxLength": 1000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ]
+                    }
                   }
                 },
                 "required": [
                   "customerName",
                   "rating",
-                  "content"
+                  "translations"
                 ]
               }
             }
@@ -6269,7 +6934,7 @@
           "Testimonials (admin)"
         ],
         "summary": "Change the content of a testimonial",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The status changes only through PATCH /admin/testimonials/{id}/status.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The status changes only through PATCH /admin/testimonials/{id}/status. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -6298,27 +6963,10 @@
                     "maxLength": 100,
                     "type": "string"
                   },
-                  "customerLabel": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 100,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "rating": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 5
-                  },
-                  "content": {
-                    "minLength": 1,
-                    "maxLength": 1000,
-                    "type": "string"
                   },
                   "avatarId": {
                     "anyOf": [
@@ -6346,6 +6994,37 @@
                   },
                   "isFeatured": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "customerLabel": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "content": {
+                          "minLength": 1,
+                          "maxLength": 1000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ]
+                    }
                   }
                 }
               }
@@ -6645,6 +7324,96 @@
         }
       }
     },
+    "/admin/testimonials/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteTestimonialTranslation",
+        "tags": [
+          "Testimonials (admin)"
+        ],
+        "summary": "Delete one language of a testimonial",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/gallery": {
       "get": {
         "operationId": "listGalleryAdmin",
@@ -6766,7 +7535,7 @@
           "Gallery (admin)"
         ],
         "summary": "Put an uploaded image in the gallery",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The image must be registered media (400 on `mediaId` otherwise) and can be in the gallery only once (409).",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The image must be registered media (400 on `mediaId` otherwise) and can be in the gallery only once (409). Captions go in `translations` (optional on create: without it the item gets an empty caption in the default language). `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -6783,21 +7552,32 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
-                  "caption": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isPublished": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "caption": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -7087,7 +7867,7 @@
           "Gallery (admin)"
         ],
         "summary": "Change the caption or publication of an item",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The image cannot be swapped: delete the item and add a new one.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. The image cannot be swapped: delete the item and add a new one. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -7111,20 +7891,31 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "caption": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
                   "isPublished": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "caption": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -7233,6 +8024,96 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/gallery/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteGalleryItemTranslation",
+        "tags": [
+          "Gallery (admin)"
+        ],
+        "summary": "Delete one language of a gallery item",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
             },
             "required": true
           }
@@ -7424,7 +8305,7 @@
           "FAQs (admin)"
         ],
         "summary": "Add a FAQ",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -7436,24 +8317,38 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "question": {
-                    "minLength": 5,
-                    "maxLength": 300,
-                    "type": "string"
-                  },
-                  "answer": {
-                    "minLength": 1,
-                    "maxLength": 5000,
-                    "type": "string"
-                  },
                   "isPublished": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "minLength": 5,
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "answer": {
+                          "minLength": 1,
+                          "maxLength": 5000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "question",
+                        "answer"
+                      ]
+                    }
                   }
                 },
                 "required": [
-                  "question",
-                  "answer"
+                  "translations"
                 ]
               }
             }
@@ -7729,7 +8624,7 @@
           "FAQs (admin)"
         ],
         "summary": "Change a FAQ",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -7753,18 +8648,33 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "question": {
-                    "minLength": 5,
-                    "maxLength": 300,
-                    "type": "string"
-                  },
-                  "answer": {
-                    "minLength": 1,
-                    "maxLength": 5000,
-                    "type": "string"
-                  },
                   "isPublished": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "question": {
+                          "minLength": 5,
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "answer": {
+                          "minLength": 1,
+                          "maxLength": 5000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "question",
+                        "answer"
+                      ]
+                    }
                   }
                 }
               }
@@ -7873,6 +8783,96 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/faqs/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deleteFaqTranslation",
+        "tags": [
+          "FAQs (admin)"
+        ],
+        "summary": "Delete one language of a FAQ",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
             },
             "required": true
           }
@@ -8077,7 +9077,7 @@
           "Promotions (admin)"
         ],
         "summary": "Create a promotion",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. `startsAt` and `endsAt` are ISO 8601 with `Z` or an offset (a date alone is rejected) and `endsAt` must be after `startsAt`. The slug is generated from the title and made unique; a supplied slug that is taken is 409. A promotion that has already ended is saved, and `meta.warnings` says visitors will not see it.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. `startsAt` and `endsAt` are ISO 8601 with `Z` or an offset (a date alone is rejected) and `endsAt` must be after `startsAt`. The slug is generated from the default-language title and made unique; a supplied slug that is taken is 409. A promotion that has already ended is saved, and `meta.warnings` says visitors will not see it. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -8089,51 +9089,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "title": {
-                    "minLength": 3,
-                    "maxLength": 120,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "badgeText": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 40,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "terms": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "imageId": {
                     "anyOf": [
@@ -8160,12 +9119,67 @@
                   "isActive": {
                     "default": true,
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "minLength": 3,
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "badgeText": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "terms": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "title"
+                      ]
+                    }
                   }
                 },
                 "required": [
-                  "title",
                   "startsAt",
-                  "endsAt"
+                  "endsAt",
+                  "translations"
                 ]
               }
             }
@@ -8454,7 +9468,7 @@
           "Promotions (admin)"
         ],
         "summary": "Change a promotion",
-        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. When only one date is sent, it is checked against the stored other one (400 on `endsAt`). A promotion that has already ended is saved, and `meta.warnings` says visitors will not see it.",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. When only one date is sent, it is checked against the stored other one (400 on `endsAt`). A promotion that has already ended is saved, and `meta.warnings` says visitors will not see it. `translations` maps a language code to that language's texts. On create the default language is required. On update only the languages you send are written (each one is created or updated; an omitted optional text keeps its value, `null` clears it); other languages stay as they are. Everything, including the audit row, is one transaction.",
         "security": [
           {
             "sessionCookie": []
@@ -8478,51 +9492,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "title": {
-                    "minLength": 3,
-                    "maxLength": 120,
-                    "type": "string"
-                  },
                   "slug": {
                     "type": "string",
                     "maxLength": 120,
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                  },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "badgeText": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 40,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "terms": {
-                    "anyOf": [
-                      {
-                        "minLength": 1,
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
                   },
                   "imageId": {
                     "anyOf": [
@@ -8548,6 +9521,61 @@
                   },
                   "isActive": {
                     "type": "boolean"
+                  },
+                  "translations": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "minLength": 3,
+                          "maxLength": 120,
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "badgeText": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "terms": {
+                          "anyOf": [
+                            {
+                              "minLength": 1,
+                              "maxLength": 5000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "title"
+                      ]
+                    }
                   }
                 }
               }
@@ -8669,6 +9697,96 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done; there is no body"
+          },
+          "400": {
+            "description": "Invalid request (VALIDATION_ERROR or BOT_CHECK_FAILED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or wrong credentials (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in but not allowed, or the Origin header is missing or not allowed (FORBIDDEN)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (INTERNAL_ERROR)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/promotions/{id}/translations/{locale}": {
+      "delete": {
+        "operationId": "deletePromotionTranslation",
+        "tags": [
+          "Promotions (admin)"
+        ],
+        "summary": "Delete one language of a promotion",
+        "description": "Roles: OWNER and EDITOR. A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403. Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "locale",
+            "schema": {
+              "type": "string"
             },
             "required": true
           }
@@ -10956,6 +12074,10 @@
                 "type": "null"
               }
             ]
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
@@ -10972,7 +12094,8 @@
           "timezone",
           "seo",
           "logo",
-          "ogImage"
+          "ogImage",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11174,6 +12297,10 @@
                 "type": "null"
               }
             ]
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
@@ -11185,7 +12312,8 @@
           "contact",
           "timezone",
           "operatingHours",
-          "photo"
+          "photo",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11235,6 +12363,10 @@
               "slug"
             ],
             "additionalProperties": false
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
@@ -11244,7 +12376,8 @@
           "isFeatured",
           "image",
           "prices",
-          "category"
+          "category",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11362,6 +12495,10 @@
               }
             ],
             "description": "The reviewed service, only while that service is public."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
@@ -11371,7 +12508,8 @@
           "rating",
           "content",
           "avatar",
-          "service"
+          "service",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11422,6 +12560,10 @@
                 "type": "null"
               }
             ]
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
@@ -11432,7 +12574,8 @@
           "terms",
           "startsAt",
           "endsAt",
-          "image"
+          "image",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11450,12 +12593,35 @@
           "answer": {
             "type": "string",
             "description": "Plain text; line breaks are kept."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
           "id",
           "question",
-          "answer"
+          "answer",
+          "fallback"
+        ],
+        "additionalProperties": false
+      },
+      "LocaleMeta": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string",
+            "description": "The language of the texts in `data`."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when at least one item shows the default language because the requested one is not translated yet."
+          }
+        },
+        "required": [
+          "locale",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11626,6 +12792,10 @@
               }
             ]
           },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
+          },
           "serviceAreas": {
             "type": "array",
             "items": {
@@ -11673,7 +12843,43 @@
           "timezone",
           "operatingHours",
           "photo",
+          "fallback",
           "serviceAreas"
+        ],
+        "additionalProperties": false
+      },
+      "Locales": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "string",
+            "description": "The language every text must exist in."
+          },
+          "supported": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Value of `?lang=`, for example \"en\"."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The language name in that language."
+                }
+              },
+              "required": [
+                "code",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "default",
+          "supported"
         ],
         "additionalProperties": false
       },
@@ -11697,13 +12903,18 @@
             "items": {
               "$ref": "#/components/schemas/ServiceCard"
             }
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
           "name",
           "slug",
           "description",
-          "services"
+          "services",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11749,7 +12960,7 @@
         ],
         "additionalProperties": false
       },
-      "PageMeta": {
+      "LocalizedPageMeta": {
         "type": "object",
         "properties": {
           "page": {
@@ -11771,13 +12982,23 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the texts in `data`."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when at least one item shows the default language because the requested one is not translated yet."
           }
         },
         "required": [
           "page",
           "pageSize",
           "total",
-          "totalPages"
+          "totalPages",
+          "locale",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11828,6 +13049,10 @@
             ],
             "additionalProperties": false
           },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
+          },
           "description": {
             "type": [
               "string",
@@ -11843,6 +13068,7 @@
           "image",
           "prices",
           "category",
+          "fallback",
           "description"
         ],
         "additionalProperties": false
@@ -11863,12 +13089,17 @@
           },
           "image": {
             "$ref": "#/components/schemas/Media"
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "True when a text is in the default language because the requested one is missing."
           }
         },
         "required": [
           "id",
           "caption",
-          "image"
+          "image",
+          "fallback"
         ],
         "additionalProperties": false
       },
@@ -11930,26 +13161,58 @@
               "null"
             ]
           },
-          "tagline": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "about": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "tagline": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "about": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "whatsappGreeting": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metaTitle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "metaDescription": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "tagline",
+                "about",
+                "whatsappGreeting",
+                "metaTitle",
+                "metaDescription"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "whatsappNumber": {
             "type": "string"
-          },
-          "whatsappGreeting": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "phone": {
             "type": [
@@ -12001,18 +13264,6 @@
           },
           "timezone": {
             "type": "string"
-          },
-          "metaTitle": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "metaDescription": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "logoId": {
             "anyOf": [
@@ -12067,10 +13318,8 @@
         "required": [
           "name",
           "legalName",
-          "tagline",
-          "about",
+          "translations",
           "whatsappNumber",
-          "whatsappGreeting",
           "phone",
           "email",
           "instagramUrl",
@@ -12079,8 +13328,6 @@
           "googleBusinessUrl",
           "foundedYear",
           "timezone",
-          "metaTitle",
-          "metaDescription",
           "logoId",
           "ogImageId",
           "logo",
@@ -12224,6 +13471,38 @@
           "sortOrder",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "PageMeta": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
         ],
         "additionalProperties": false
       },
@@ -12510,17 +13789,34 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "name": {
-            "type": "string"
-          },
           "slug": {
             "type": "string"
           },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "description"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "isActive": {
             "type": "boolean"
@@ -12548,9 +13844,8 @@
         },
         "required": [
           "id",
-          "name",
           "slug",
-          "description",
+          "translations",
           "isActive",
           "sortOrder",
           "serviceCount",
@@ -12581,7 +13876,8 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "In the default language."
               },
               "slug": {
                 "type": "string"
@@ -12598,20 +13894,38 @@
             ],
             "additionalProperties": false
           },
-          "name": {
-            "type": "string"
-          },
           "slug": {
             "type": "string"
           },
-          "summary": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "summary",
+                "description"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "imageId": {
             "anyOf": [
@@ -12666,10 +13980,8 @@
           "id",
           "categoryId",
           "category",
-          "name",
           "slug",
-          "summary",
-          "description",
+          "translations",
           "imageId",
           "image",
           "isFeatured",
@@ -12703,7 +14015,8 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "In the default language."
               },
               "slug": {
                 "type": "string"
@@ -12720,20 +14033,38 @@
             ],
             "additionalProperties": false
           },
-          "name": {
-            "type": "string"
-          },
           "slug": {
             "type": "string"
           },
-          "summary": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "summary",
+                "description"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "imageId": {
             "anyOf": [
@@ -12794,10 +14125,8 @@
           "id",
           "categoryId",
           "category",
-          "name",
           "slug",
-          "summary",
-          "description",
+          "translations",
           "imageId",
           "image",
           "isFeatured",
@@ -12823,8 +14152,31 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "label": {
-            "type": "string"
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "note"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "unit": {
             "type": "string",
@@ -12857,12 +14209,6 @@
               }
             ]
           },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "isActive": {
             "type": "boolean"
           },
@@ -12885,13 +14231,12 @@
         "required": [
           "id",
           "serviceId",
-          "label",
+          "translations",
           "unit",
           "price",
           "isStartingPrice",
           "minQuantity",
           "turnaroundHours",
-          "note",
           "isActive",
           "sortOrder",
           "createdAt",
@@ -12910,19 +14255,36 @@
           "customerName": {
             "type": "string"
           },
-          "customerLabel": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "rating": {
             "type": "integer",
             "minimum": 1,
             "maximum": 5
           },
-          "content": {
-            "type": "string"
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "customerLabel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "customerLabel",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "avatarId": {
             "anyOf": [
@@ -13017,9 +14379,8 @@
         "required": [
           "id",
           "customerName",
-          "customerLabel",
           "rating",
-          "content",
+          "translations",
           "avatarId",
           "avatar",
           "serviceId",
@@ -13055,11 +14416,27 @@
               }
             ]
           },
-          "caption": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "caption": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "caption"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "isPublished": {
             "type": "boolean"
@@ -13084,7 +14461,7 @@
           "id",
           "mediaId",
           "media",
-          "caption",
+          "translations",
           "isPublished",
           "sortOrder",
           "createdAt",
@@ -13100,11 +14477,28 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "question": {
-            "type": "string"
-          },
-          "answer": {
-            "type": "string"
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "question",
+                "answer"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "isPublished": {
             "type": "boolean"
@@ -13127,8 +14521,7 @@
         },
         "required": [
           "id",
-          "question",
-          "answer",
+          "translations",
           "isPublished",
           "sortOrder",
           "createdAt",
@@ -13144,29 +14537,48 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "title": {
-            "type": "string"
-          },
           "slug": {
             "type": "string"
           },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "badgeText": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "terms": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "badgeText": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "terms": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "description",
+                "badgeText",
+                "terms"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Every language that has a translation, keyed by language code (see GET /locales). The default language is always present."
           },
           "imageId": {
             "anyOf": [
@@ -13232,11 +14644,8 @@
         },
         "required": [
           "id",
-          "title",
           "slug",
-          "description",
-          "badgeText",
-          "terms",
+          "translations",
           "imageId",
           "image",
           "startsAt",

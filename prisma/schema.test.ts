@@ -34,8 +34,8 @@ function leadingIndexColumns(source: string): Set<string> {
 }
 
 describe('prisma schema conventions', () => {
-  it('has the 18 models, one per file', () => {
-    expect(modelFiles).toHaveLength(18)
+  it('has the 26 models, one per file', () => {
+    expect(modelFiles).toHaveLength(26)
     for (const { file, source } of modelFiles) {
       expect(source.match(/^model\s/gm), file).toHaveLength(1)
     }

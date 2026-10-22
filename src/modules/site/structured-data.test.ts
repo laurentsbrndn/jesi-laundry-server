@@ -23,6 +23,7 @@ const profile: BusinessProfileDto = {
   seo: { title: null, description: null },
   logo: { url: 'https://img/logo.png', width: 100, height: 100, altText: null },
   ogImage: null,
+  fallback: false,
 }
 
 const outlet: OutletDto = {
@@ -53,6 +54,7 @@ const outlet: OutletDto = {
     { dayOfWeek: 7, isClosed: true, opensAt: null, closesAt: null },
   ],
   photo: { url: 'https://img/shop.jpg', width: 800, height: 600, altText: null },
+  fallback: false,
 }
 
 const input = {

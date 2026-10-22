@@ -33,6 +33,30 @@ import {
 import { createTestPrisma, hasTestDatabase, resetDatabase } from '../helpers/db.js'
 import { createFakeStorage, storedResource } from '../helpers/fake-storage.js'
 import { createCategory, createMedia, createService } from '../factories/index.js'
+import { inIndonesian } from '../helpers/translations.js'
+
+/** The contract body writes `{ name, summary }`; the API takes the texts in `translations.id`. */
+function textsInIndonesian(path: string, body: unknown): unknown {
+  if (/\/prices$|^\/service-prices\//.test(path)) return inIndonesian(body, ['label', 'note'])
+  if (path.startsWith('/service-categories')) return inIndonesian(body, ['name', 'description'])
+  if (path.startsWith('/services')) return inIndonesian(body, ['name', 'summary', 'description'])
+  if (path.startsWith('/faqs')) return inIndonesian(body, ['question', 'answer'])
+  if (path.startsWith('/gallery')) return inIndonesian(body, ['caption'])
+  if (path.startsWith('/promotions')) {
+    return inIndonesian(body, ['title', 'description', 'badgeText', 'terms'])
+  }
+  if (path.startsWith('/testimonials')) return inIndonesian(body, ['content', 'customerLabel'])
+  if (path === '/site') {
+    return inIndonesian(body, [
+      'tagline',
+      'about',
+      'whatsappGreeting',
+      'metaTitle',
+      'metaDescription',
+    ])
+  }
+  return body
+}
 
 const DAY = 24 * 60 * 60 * 1000
 const iso = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY).toISOString()
@@ -71,7 +95,9 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
         [method](`/api/v1/admin${path}`)
         .set('Cookie', cookie)
         .set('X-Real-IP', '203.0.113.7')
-      return method === 'get' ? req : req.set('Origin', ALLOWED_ORIGIN).send(body as object)
+      return method === 'get'
+        ? req
+        : req.set('Origin', ALLOWED_ORIGIN).send(textsInIndonesian(path, body) as object)
     }
     return { admin, call }
   }
@@ -157,7 +183,9 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     expect(parse(dataOf(businessProfileAdminSchema), created.body).data.whatsappNumber).toBe(
       '+6281200000000',
     )
-    expect(parse(dataOf(businessProfileAdminSchema), one.body).data.tagline).toBe('Bersih')
+    expect(parse(dataOf(businessProfileAdminSchema), one.body).data.translations.id?.tagline).toBe(
+      'Bersih',
+    )
   })
 
   it('outlets, hours, and service areas (with the coordinate warning)', async () => {
@@ -267,11 +295,15 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     const categories = await call('get', '/service-categories')
     const oneCategory = await call('get', `/service-categories/${idOf(category)}`)
     const patchedCategory = await call('patch', `/service-categories/${idOf(category)}`, {
+      name: 'Kiloan',
       description: null,
     })
     const services = await call('get', '/services')
     const oneService = await call('get', `/services/${idOf(service)}`)
-    const patchedService = await call('patch', `/services/${idOf(service)}`, { summary: 'Baru' })
+    const patchedService = await call('patch', `/services/${idOf(service)}`, {
+      name: 'Cuci Setrika',
+      summary: 'Baru',
+    })
     const reorderedServices = await call('patch', '/services/reorder', {
       categoryId: idOf(category),
       ids: [idOf(service)],
@@ -295,12 +327,15 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     expect(reorderedPrices.status).toBe(204)
     expect(parse(pagedOf(categoryAdminSchema), categories.body).data).toHaveLength(2)
     expect(parse(dataOf(categoryAdminSchema), oneCategory.body).data.serviceCount).toBe(1)
-    expect(parse(dataOf(categoryAdminSchema), patchedCategory.body).data.description).toBeNull()
+    expect(
+      parse(dataOf(categoryAdminSchema), patchedCategory.body).data.translations.id?.description,
+    ).toBeNull()
     expect(parse(pagedOf(serviceAdminSchema), services.body).data[0]?.activePriceCount).toBe(1)
     expect(parse(dataOf(serviceAdminDetailSchema), oneService.body).data.prices).toHaveLength(2)
-    expect(parse(dataWithWarnings(serviceAdminSchema), patchedService.body).data.summary).toBe(
-      'Baru',
-    )
+    expect(
+      parse(dataWithWarnings(serviceAdminSchema), patchedService.body).data.translations.id
+        ?.summary,
+    ).toBe('Baru')
     expect(reorderedServices.status).toBe(204)
     expect(reorderedCategories.status).toBe(204)
     expect(removedPrice.status).toBe(204)
@@ -390,7 +425,9 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     expect(parse(dataOf(galleryItemAdminSchema), oneItem.body).data.id).toBe(idOf(item))
     expect(parse(dataOf(galleryItemAdminSchema), patchedItem.body).data.isPublished).toBe(false)
     expect(reorderedItems.status).toBe(204)
-    expect(parse(dataOf(faqAdminSchema), faq.body).data.answer).toBe('Ya.\nGratis.')
+    expect(parse(dataOf(faqAdminSchema), faq.body).data.translations.id?.answer).toBe(
+      'Ya.\nGratis.',
+    )
     expect(parse(pagedOf(faqAdminSchema), faqs.body).data).toHaveLength(1)
     expect(parse(dataOf(faqAdminSchema), oneFaq.body).data.id).toBe(idOf(faq))
     expect(parse(dataOf(faqAdminSchema), patchedFaq.body).data.isPublished).toBe(false)
@@ -419,7 +456,10 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     })
     const list = await call('get', '/promotions?state=running')
     const one = await call('get', `/promotions/${idOf(running)}`)
-    const patched = await call('patch', `/promotions/${idOf(running)}`, { badgeText: null })
+    const patched = await call('patch', `/promotions/${idOf(running)}`, {
+      title: 'Diskon',
+      badgeText: null,
+    })
     const reordered = await call('patch', '/promotions/reorder', {
       ids: [idOf(ended), idOf(running)],
     })
@@ -433,7 +473,9 @@ describe.skipIf(!hasTestDatabase)('OpenAPI admin response contract (Neon test br
     )
     expect(parse(pagedOf(promotionAdminSchema), list.body).data).toHaveLength(1)
     expect(parse(dataOf(promotionAdminSchema), one.body).data.image).not.toBeNull()
-    expect(parse(dataWithWarnings(promotionAdminSchema), patched.body).data.badgeText).toBeNull()
+    expect(
+      parse(dataWithWarnings(promotionAdminSchema), patched.body).data.translations.id?.badgeText,
+    ).toBeNull()
     expect(reordered.status).toBe(204)
     expect(removed.status).toBe(204)
   })

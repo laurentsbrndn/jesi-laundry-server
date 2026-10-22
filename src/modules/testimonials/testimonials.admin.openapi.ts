@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import { reorderBody } from '../../core/utils/reorder.js'
 import {
+  DELETE_TRANSLATION_NOTE,
   NO_CONTENT,
   SESSION_SECURITY,
   adminDescription,
@@ -11,12 +12,15 @@ import {
   jsonResponse,
   nullableMedia,
   pagedOf,
+  TRANSLATIONS_NOTE,
+  translationsOf,
 } from '../../openapi/common.js'
 import type { TestimonialAdminDto } from './testimonials.admin.mapper.js'
 import {
   createTestimonialBody,
   idParams,
   listTestimonialsQuery,
+  translationParams,
   updateTestimonialBody,
   updateTestimonialStatusBody,
 } from './testimonials.admin.schema.js'
@@ -26,9 +30,10 @@ export const testimonialAdminSchema = describesDto<TestimonialAdminDto>()(
     .strictObject({
       id: z.uuid(),
       customerName: z.string(),
-      customerLabel: z.string().nullable(),
       rating: z.int().min(1).max(5),
-      content: z.string(),
+      translations: translationsOf(
+        z.strictObject({ customerLabel: z.string().nullable(), content: z.string() }),
+      ),
       avatarId: z.uuid().nullable(),
       avatar: nullableMedia,
       serviceId: z.uuid().nullable(),
@@ -70,7 +75,7 @@ export const testimonialsAdminPaths: ZodOpenApiPathsObject = {
         write: true,
         extra:
           'There is no public submission form, so a testimonial added here is APPROVED unless `status` ' +
-          'says otherwise. The service and avatar must exist (400 on the field).',
+          `says otherwise. The service and avatar must exist (400 on the field). ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestBody: { content: { 'application/json': { schema: createTestimonialBody } } },
@@ -115,7 +120,7 @@ export const testimonialsAdminPaths: ZodOpenApiPathsObject = {
       summary: 'Change the content of a testimonial',
       description: adminDescription(STAFF, {
         write: true,
-        extra: 'The status changes only through PATCH /admin/testimonials/{id}/status.',
+        extra: `The status changes only through PATCH /admin/testimonials/{id}/status. ${TRANSLATIONS_NOTE}`,
       }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
@@ -151,6 +156,17 @@ export const testimonialsAdminPaths: ZodOpenApiPathsObject = {
         '200': jsonResponse('The testimonial', dataOf(testimonialAdminSchema)),
         ...adminErrors(400, 404, 413),
       },
+    },
+  },
+  '/admin/testimonials/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deleteTestimonialTranslation',
+      tags: ['Testimonials (admin)'],
+      summary: 'Delete one language of a testimonial',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
     },
   },
 }

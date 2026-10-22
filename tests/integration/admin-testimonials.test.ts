@@ -26,9 +26,8 @@ const MISSING = '0192f3a4-5b6c-7d8e-9f01-23456789abcd'
 interface TestimonialBody {
   id: string
   customerName: string
-  customerLabel: string | null
+  translations: Record<string, { customerLabel: string | null; content: string }>
   rating: number
-  content: string
   status: string
   isFeatured: boolean
   sortOrder: number
@@ -77,12 +76,23 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
   }
   void metaOf
 
-  const newTestimonial = (extra: object = {}) => ({
-    customerName: 'Sari Dewi',
-    rating: 5,
-    content: 'Bersih dan wangi, antar tepat waktu.',
-    ...extra,
-  })
+  const TEXT_KEYS = ['content', 'customerLabel']
+
+  /** A body whose content and label go into the Indonesian translation. */
+  const newTestimonial = (extra: Record<string, unknown> = {}) => {
+    const entries = Object.entries(extra)
+    return {
+      customerName: 'Sari Dewi',
+      rating: 5,
+      translations: {
+        id: {
+          content: 'Bersih dan wangi, antar tepat waktu.',
+          ...Object.fromEntries(entries.filter(([key]) => TEXT_KEYS.includes(key))),
+        },
+      },
+      ...Object.fromEntries(entries.filter(([key]) => !TEXT_KEYS.includes(key))),
+    }
+  }
 
   it('lets OWNER and EDITOR in, and answers 401 and 403 otherwise', async () => {
     for (const role of ['OWNER', 'EDITOR'] as const) {
@@ -116,7 +126,7 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
     expect(res.status).toBe(201)
     expect(bodyOf<TestimonialBody>(res)).toMatchObject({
       customerName: 'Sari Dewi',
-      customerLabel: 'Pelanggan setia',
+      translations: { id: { customerLabel: 'Pelanggan setia' } },
       rating: 5,
       status: 'APPROVED',
       isFeatured: true,
@@ -179,11 +189,14 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
     ['a one-letter name', { customerName: 'S' }],
     ['empty content', { content: ' ' }],
     ['too long content', { content: 'x'.repeat(1001) }],
+    ['no default language', { translations: { en: { content: 'Clean' } } }],
     ['an unknown status', { status: 'DONE' }],
   ])('rejects %s', async (_case, override) => {
     const { call } = await as()
 
-    expect((await call('post', '/testimonials', newTestimonial(override))).status).toBe(400)
+    const body =
+      'translations' in override ? { ...newTestimonial(), ...override } : newTestimonial(override)
+    expect((await call('post', '/testimonials', body)).status).toBe(400)
     expect(await prisma.testimonial.count()).toBe(0)
     expect(await prisma.auditLog.count()).toBe(0)
   })
@@ -223,13 +236,14 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
 
     const updated = await call('patch', `/testimonials/${testimonial.id}`, {
       customerName: 'Baru',
-      customerLabel: null,
+      translations: { id: { content: 'Isi baru', customerLabel: null } },
       rating: 3,
     })
     const sneaky = await call('patch', `/testimonials/${testimonial.id}`, { status: 'APPROVED' })
 
     expect(bodyOf<TestimonialBody>(updated)).toMatchObject({
       customerName: 'Baru',
+      translations: { id: { content: 'Isi baru', customerLabel: null } },
       rating: 3,
       status: 'PENDING',
     })
@@ -238,7 +252,10 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
       (await prisma.testimonial.findUniqueOrThrow({ where: { id: testimonial.id } })).status,
     ).toBe('PENDING')
     const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE' } })
-    expect(log.metadata).toEqual({ fields: ['customerName', 'customerLabel', 'rating'] })
+    expect(log.metadata).toEqual({
+      fields: ['customerName', 'rating'],
+      locales: ['id'],
+    })
     expect((await call('patch', `/testimonials/${MISSING}`, { rating: 3 })).status).toBe(404)
     expect(
       (await call('patch', `/testimonials/${testimonial.id}`, { serviceId: MISSING })).status,
@@ -364,5 +381,52 @@ describe.skipIf(!hasTestDatabase)('admin testimonials API (Neon test branch)', (
 
     expect(before[0]?.service).toEqual({ name: 'Cuci Setrika', slug: 'cuci-setrika' })
     expect(after[0]?.service).toBeNull()
+  })
+
+  describe('translations', () => {
+    it('serves each language publicly, with the reviewed service named in that language', async () => {
+      const category = await createCategory(prisma)
+      const service = await createService(prisma, category.id, {
+        name: 'Cuci Setrika',
+        slug: 'cuci-setrika',
+        moreTexts: { en: { name: 'Wash and Iron', summary: 'S' } },
+      })
+      const { call, app } = await as()
+      await call('post', '/testimonials', {
+        customerName: 'Sari',
+        rating: 5,
+        serviceId: service.id,
+        translations: {
+          id: { content: 'Bagus sekali' },
+          en: { content: 'Excellent', customerLabel: 'Loyal customer' },
+        },
+      })
+
+      const en = await request(app).get('/api/v1/testimonials?lang=en')
+
+      expect(bodyOf<Record<string, unknown>[]>(en)[0]).toMatchObject({
+        content: 'Excellent',
+        customerLabel: 'Loyal customer',
+        service: { name: 'Wash and Iron', slug: 'cuci-setrika' },
+        fallback: false,
+      })
+    })
+
+    it('removes one language but never the default one', async () => {
+      const testimonial = await createTestimonial(prisma, {
+        moreTexts: { en: { content: 'Excellent' } },
+      })
+      const { call } = await as()
+
+      expect((await call('delete', `/testimonials/${testimonial.id}/translations/en`)).status).toBe(
+        204,
+      )
+      expect((await call('delete', `/testimonials/${testimonial.id}/translations/id`)).status).toBe(
+        400,
+      )
+      expect((await call('delete', `/testimonials/${testimonial.id}/translations/en`)).status).toBe(
+        404,
+      )
+    })
   })
 })

@@ -6,6 +6,7 @@ import {
   validateId,
   validateList,
   validateReorder,
+  validateTranslation,
   validateUpdate,
 } from './promotions.admin.controller.js'
 
@@ -20,5 +21,11 @@ export function createPromotionsAdminRouter(controller: PromotionsAdminControlle
   router.get('/promotions/:id', staff, validateId, controller.get)
   router.patch('/promotions/:id', staff, validateUpdate, controller.update)
   router.delete('/promotions/:id', staff, validateId, controller.remove)
+  router.delete(
+    '/promotions/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeTranslation,
+  )
   return router
 }

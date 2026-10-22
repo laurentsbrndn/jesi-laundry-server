@@ -6,6 +6,7 @@ import {
   validateId,
   validateList,
   validateReorder,
+  validateTranslation,
   validateUpdate,
 } from './gallery.admin.controller.js'
 
@@ -20,5 +21,11 @@ export function createGalleryAdminRouter(controller: GalleryAdminController): Ro
   router.get('/gallery/:id', staff, validateId, controller.get)
   router.patch('/gallery/:id', staff, validateUpdate, controller.update)
   router.delete('/gallery/:id', staff, validateId, controller.remove)
+  router.delete(
+    '/gallery/:id/translations/:locale',
+    staff,
+    validateTranslation,
+    controller.removeTranslation,
+  )
   return router
 }

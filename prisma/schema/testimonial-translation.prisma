@@ -1,0 +1,16 @@
+/// Testimonial text in one language (the customer name stays on the testimonial).
+model TestimonialTranslation {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  testimonialId String   @map("testimonial_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale        String   @db.VarChar(12)
+  customerLabel String?  @map("customer_label") @db.VarChar(100)
+  content       String   @db.VarChar(1000)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  testimonial Testimonial @relation(fields: [testimonialId], references: [id], onDelete: Cascade)
+
+  @@unique([testimonialId, locale])
+  @@map("testimonial_translations")
+}

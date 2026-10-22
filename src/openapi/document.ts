@@ -1,5 +1,6 @@
 import { createDocument, type ZodOpenApiObject, type ZodOpenApiPathsObject } from 'zod-openapi'
 import pkg from '../../package.json' with { type: 'json' }
+import { localesPaths } from '../core/i18n/locales.openapi.js'
 import { adminUsersPaths } from '../modules/admin-users/admin-users.openapi.js'
 import { auditPaths } from '../modules/audit/audit.openapi.js'
 import { authPaths } from '../modules/auth/auth.openapi.js'
@@ -113,6 +114,7 @@ export function buildDocument() {
       healthPaths,
       sitePaths,
       outletsPaths,
+      localesPaths,
       catalogPaths,
       testimonialsPaths,
       galleryPaths,

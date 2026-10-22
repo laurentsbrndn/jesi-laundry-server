@@ -29,6 +29,44 @@ export const pageMeta = z
 export const pagedOf = <S extends z.ZodType>(item: S) =>
   z.strictObject({ data: z.array(item), meta: pageMeta })
 
+/** A `translations` map in an admin response: language code to that language's texts. */
+export const translationsOf = <S extends z.ZodType>(text: S) =>
+  z.record(z.string(), text).meta({
+    description:
+      'Every language that has a translation, keyed by language code (see GET /locales). ' +
+      'The default language is always present.',
+  })
+
+export const TRANSLATIONS_NOTE =
+  "`translations` maps a language code to that language's texts. On create the default language is " +
+  'required. On update only the languages you send are written (each one is created or updated; an ' +
+  'omitted optional text keeps its value, `null` clears it); other languages stay as they are. ' +
+  'Everything, including the audit row, is one transaction.'
+
+export const DELETE_TRANSLATION_NOTE =
+  'Deletes one language. The default language cannot be deleted (400). 404 if that language has no translation.'
+
+/** `meta` of every language-dependent public response. */
+export const localeMeta = z
+  .strictObject({
+    locale: z.string().meta({ description: 'The language of the texts in `data`.' }),
+    fallback: z.boolean().meta({
+      description:
+        'True when at least one item shows the default language because the requested one is not translated yet.',
+    }),
+  })
+  .meta({ id: 'LocaleMeta' })
+
+/** `{ data, meta: { locale, fallback } }` for a public endpoint whose texts depend on `?lang=`. */
+export const localizedDataOf = <S extends z.ZodType>(data: S) =>
+  z.strictObject({ data, meta: localeMeta })
+
+const localizedPageMeta = pageMeta.extend(localeMeta.shape).meta({ id: 'LocalizedPageMeta' })
+
+/** The paginated variant: page numbers plus the language meta. */
+export const localizedPagedOf = <S extends z.ZodType>(item: S) =>
+  z.strictObject({ data: z.array(item), meta: localizedPageMeta })
+
 /** Present in create and update responses when the request was accepted with a caution (admin API). */
 export const warningsMeta = z
   .strictObject({

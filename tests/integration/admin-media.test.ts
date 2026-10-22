@@ -490,7 +490,9 @@ describe.skipIf(!hasTestDatabase)('admin media API (Neon test branch)', () => {
           'gallery_item',
           'a gallery item',
           async (db, mediaId) => {
-            const item = await db.galleryItem.create({ data: { mediaId, caption: 'Foto toko' } })
+            const item = await db.galleryItem.create({
+              data: { mediaId, translations: { create: [{ locale: 'id', caption: 'Foto toko' }] } },
+            })
             return { id: item.id, name: 'Foto toko' }
           },
         ],
@@ -500,8 +502,8 @@ describe.skipIf(!hasTestDatabase)('admin media API (Neon test branch)', () => {
           async (db, mediaId) => {
             const promotion = await db.promotion.create({
               data: {
-                title: 'Diskon',
                 slug: 'diskon',
+                translations: { create: [{ locale: 'id', title: 'Diskon' }] },
                 imageId: mediaId,
                 startsAt: new Date(),
                 endsAt: new Date(Date.now() + 86_400_000),

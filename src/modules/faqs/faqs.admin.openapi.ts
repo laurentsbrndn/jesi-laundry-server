@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { ZodOpenApiPathsObject } from 'zod-openapi'
 import { reorderBody } from '../../core/utils/reorder.js'
 import {
+  DELETE_TRANSLATION_NOTE,
   NO_CONTENT,
   SESSION_SECURITY,
   adminDescription,
@@ -10,16 +11,23 @@ import {
   describesDto,
   jsonResponse,
   pagedOf,
+  TRANSLATIONS_NOTE,
+  translationsOf,
 } from '../../openapi/common.js'
 import type { FaqAdminDto } from './faqs.admin.mapper.js'
-import { createFaqBody, idParams, listFaqsQuery, updateFaqBody } from './faqs.admin.schema.js'
+import {
+  createFaqBody,
+  idParams,
+  listFaqsQuery,
+  translationParams,
+  updateFaqBody,
+} from './faqs.admin.schema.js'
 
 export const faqAdminSchema = describesDto<FaqAdminDto>()(
   z
     .strictObject({
       id: z.uuid(),
-      question: z.string(),
-      answer: z.string(),
+      translations: translationsOf(z.strictObject({ question: z.string(), answer: z.string() })),
       isPublished: z.boolean(),
       sortOrder: z.int(),
       createdAt: z.iso.datetime(),
@@ -48,7 +56,7 @@ export const faqsAdminPaths: ZodOpenApiPathsObject = {
       operationId: 'createFaq',
       tags: ['FAQs (admin)'],
       summary: 'Add a FAQ',
-      description: adminDescription(STAFF, { write: true }),
+      description: adminDescription(STAFF, { write: true, extra: TRANSLATIONS_NOTE }),
       security: SESSION_SECURITY,
       requestBody: { content: { 'application/json': { schema: createFaqBody } } },
       responses: {
@@ -90,7 +98,7 @@ export const faqsAdminPaths: ZodOpenApiPathsObject = {
       operationId: 'updateFaq',
       tags: ['FAQs (admin)'],
       summary: 'Change a FAQ',
-      description: adminDescription(STAFF, { write: true }),
+      description: adminDescription(STAFF, { write: true, extra: TRANSLATIONS_NOTE }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
       requestBody: { content: { 'application/json': { schema: updateFaqBody } } },
@@ -106,6 +114,17 @@ export const faqsAdminPaths: ZodOpenApiPathsObject = {
       description: adminDescription(STAFF, { write: true }),
       security: SESSION_SECURITY,
       requestParams: { path: idParams },
+      responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
+    },
+  },
+  '/admin/faqs/{id}/translations/{locale}': {
+    delete: {
+      operationId: 'deleteFaqTranslation',
+      tags: ['FAQs (admin)'],
+      summary: 'Delete one language of a FAQ',
+      description: adminDescription(STAFF, { write: true, extra: DELETE_TRANSLATION_NOTE }),
+      security: SESSION_SECURITY,
+      requestParams: { path: translationParams },
       responses: { '204': NO_CONTENT, ...adminErrors(400, 404) },
     },
   },

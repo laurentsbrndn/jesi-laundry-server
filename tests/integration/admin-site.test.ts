@@ -12,13 +12,24 @@ import {
 } from '../helpers/admin.js'
 import { createTestPrisma, hasTestDatabase, resetDatabase } from '../helpers/db.js'
 import { createBusinessProfile, createMedia } from '../factories/index.js'
+import { inIndonesian } from '../helpers/translations.js'
+
+const TEXT_KEYS = ['tagline', 'about', 'whatsappGreeting', 'metaTitle', 'metaDescription']
+
+/** The default-language tagline of the stored profile. */
+async function taglineOf(prisma: PrismaClient): Promise<string | null | undefined> {
+  const row = await prisma.businessProfileTranslation.findFirst({
+    where: { profileId: 1, locale: 'id' },
+  })
+  return row?.tagline
+}
 
 const IP = '203.0.113.7'
 
 interface ProfileBody {
   name: string
   legalName: string | null
-  tagline: string | null
+  translations: Record<string, { tagline: string | null }>
   whatsappNumber: string
   phone: string | null
   email: string | null
@@ -53,7 +64,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
         .set('Cookie', cookie)
         .set('Origin', ALLOWED_ORIGIN)
         .set('X-Real-IP', IP)
-        .send(body as object)
+        .send(inIndonesian(body, TEXT_KEYS) as object)
     return { admin, app, cookie, get, patch }
   }
 
@@ -74,9 +85,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
             .send({ tagline: 'x' })
         ).status,
       ).toBe(403)
-      expect(
-        (await prisma.businessProfile.findUniqueOrThrow({ where: { id: 1 } })).tagline,
-      ).toBeNull()
+      expect(await taglineOf(prisma)).toBeNull()
     })
   })
 
@@ -93,7 +102,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
       const data = (res.body as { data: ProfileBody }).data
       expect(data).toMatchObject({
         name: 'Jesi Laundry',
-        tagline: 'Bersih dan wangi',
+        translations: { id: { tagline: 'Bersih dan wangi' } },
         logoId: logo.id,
         timezone: 'Asia/Jakarta',
       })
@@ -131,7 +140,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
 
       expect(res.status).toBe(200)
       expect((res.body as { data: ProfileBody }).data).toMatchObject({
-        tagline: 'Bersih dan wangi',
+        translations: { id: { tagline: 'Bersih dan wangi' } },
         phone: '+62215550123',
         email: 'halo@jesi.id',
         foundedYear: 2020,
@@ -145,7 +154,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
         action: 'UPDATE',
         entityType: 'business_profile',
         entityId: '1',
-        metadata: { fields: ['tagline', 'phone', 'email', 'foundedYear', 'timezone'] },
+        metadata: { fields: ['phone', 'email', 'foundedYear', 'timezone'], locales: ['id'] },
         ipHash: hashIp(IP),
       })
       expect(JSON.stringify(log)).not.toContain('Bersih')
@@ -164,7 +173,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
 
       expect((res.body as { data: ProfileBody }).data).toMatchObject({
         instagramUrl: null,
-        tagline: null,
+        translations: { id: { tagline: null } },
         phone: null,
       })
     })
@@ -207,7 +216,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
       expect((created.body as { data: ProfileBody }).data).toMatchObject({
         name: 'Jesi Laundry',
         whatsappNumber: '+6281200000000',
-        tagline: 'Halo',
+        translations: { id: { tagline: 'Halo' } },
       })
       const [log] = await prisma.auditLog.findMany()
       expect(log).toMatchObject({
@@ -237,9 +246,7 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
 
       expect(res.status).toBe(400)
       expect((res.body as { error: { code: string } }).error.code).toBe('VALIDATION_ERROR')
-      expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: 1 } })).tagline).toBe(
-        'Awal',
-      )
+      expect(await taglineOf(prisma)).toBe('Awal')
       expect(await prisma.auditLog.count()).toBe(0)
     })
 
@@ -292,6 +299,79 @@ describe.skipIf(!hasTestDatabase)('admin business profile /site (Neon test branc
     ).toMatchObject({
       name: 'Jesi Laundry Premium',
       tagline: 'Baru',
+    })
+  })
+
+  describe('translations', () => {
+    it('creating the profile needs the default language', async () => {
+      const { patch } = await as('OWNER')
+
+      const res = await patch({
+        name: 'Jesi Laundry',
+        whatsappNumber: '0812-0000-0000',
+        translations: { en: { tagline: 'Hello' } },
+      })
+
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).toContain('body.translations')
+      expect(await prisma.businessProfile.count()).toBe(0)
+      expect(await prisma.businessProfileTranslation.count()).toBe(0)
+    })
+
+    it('stores English texts next to the Indonesian ones and shows them on /site?lang=en', async () => {
+      await createBusinessProfile(prisma, { tagline: 'Bersih' })
+      const { patch, app, get } = await as('OWNER')
+
+      const res = await patch({
+        translations: {
+          en: { tagline: 'Clean', whatsappGreeting: 'Hello Jesi', metaTitle: 'Jesi Laundry' },
+        },
+      })
+
+      expect(res.status).toBe(200)
+      const data = (res.body as { data: ProfileBody }).data
+      expect(Object.keys(data.translations).sort()).toEqual(['en', 'id'])
+      expect(data.translations.id?.tagline).toBe('Bersih')
+      expect(((await get()).body as { data: ProfileBody }).data.translations.en?.tagline).toBe(
+        'Clean',
+      )
+      const site = await request(app).get('/api/v1/site?lang=en')
+      const profile = (
+        site.body as { data: { businessProfile: { tagline: string; fallback: boolean } } }
+      ).data.businessProfile
+      expect(profile).toMatchObject({ tagline: 'Clean', fallback: false })
+    })
+
+    it('deletes a language, never the default one', async () => {
+      await createBusinessProfile(prisma, { moreTexts: { en: { tagline: 'Clean' } } })
+      const { admin, app, cookie } = await as('OWNER')
+      const remove = (locale: string) =>
+        request(app)
+          .delete(`/api/v1/admin/site/translations/${locale}`)
+          .set('Cookie', cookie)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('X-Real-IP', IP)
+
+      expect((await remove('en')).status).toBe(204)
+      expect((await remove('id')).status).toBe(400)
+      expect((await remove('en')).status).toBe(404)
+      expect((await remove('fr')).status).toBe(400)
+      expect(await prisma.businessProfileTranslation.count()).toBe(1)
+      const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'UPDATE' } })
+      expect(log).toMatchObject({ adminUserId: admin.id })
+      expect(log.metadata).toEqual({ fields: ['translations'], removedLocale: 'en' })
+    })
+
+    it('only the OWNER may delete a translation', async () => {
+      await createBusinessProfile(prisma, { moreTexts: { en: { tagline: 'Clean' } } })
+      const { app, cookie } = await as('EDITOR')
+
+      const res = await request(app)
+        .delete('/api/v1/admin/site/translations/en')
+        .set('Cookie', cookie)
+        .set('Origin', ALLOWED_ORIGIN)
+
+      expect(res.status).toBe(403)
     })
   })
 })

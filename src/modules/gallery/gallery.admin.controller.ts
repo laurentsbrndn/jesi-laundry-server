@@ -7,6 +7,7 @@ import {
   createGalleryItemBody,
   idParams,
   listGalleryQuery,
+  translationParams,
   updateGalleryItemBody,
 } from './gallery.admin.schema.js'
 import type { GalleryAdminService } from './gallery.admin.service.js'
@@ -15,6 +16,7 @@ export const validateList = validate({ query: listGalleryQuery })
 export const validateId = validate({ params: idParams })
 export const validateCreate = validate({ body: createGalleryItemBody })
 export const validateUpdate = validate({ params: idParams, body: updateGalleryItemBody })
+export const validateTranslation = validate({ params: translationParams })
 export const validateReorder = validate({ body: reorderBody })
 
 export function createGalleryAdminController(service: GalleryAdminService) {
@@ -36,6 +38,11 @@ export function createGalleryAdminController(service: GalleryAdminService) {
     },
     remove: async (req: Request, res: Response): Promise<void> => {
       await service.remove(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removeTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorder: async (req: Request, res: Response): Promise<void> => {

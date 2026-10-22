@@ -96,7 +96,14 @@ describe.skipIf(!hasTestDatabase)('public catalog API (Neon test branch)', () =>
       expect(res.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL)
       const body = res.body as { data: ServiceBody[]; meta: unknown }
       expect(body.data.map((service) => service.slug)).toEqual(['a', 'b', 'c'])
-      expect(body.meta).toEqual({ page: 1, pageSize: 20, total: 3, totalPages: 1 })
+      expect(body.meta).toEqual({
+        page: 1,
+        pageSize: 20,
+        total: 3,
+        totalPages: 1,
+        locale: 'id',
+        fallback: false,
+      })
     })
 
     it('filters by category slug and by featured', async () => {
@@ -118,7 +125,14 @@ describe.skipIf(!hasTestDatabase)('public catalog API (Neon test branch)', () =>
 
       const body = res.body as { data: ServiceBody[]; meta: unknown }
       expect(body.data.map((service) => service.slug)).toEqual(['c'])
-      expect(body.meta).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 })
+      expect(body.meta).toEqual({
+        page: 2,
+        pageSize: 2,
+        total: 3,
+        totalPages: 2,
+        locale: 'id',
+        fallback: false,
+      })
     })
 
     it('returns an empty page for an unknown or inactive category', async () => {
@@ -129,7 +143,7 @@ describe.skipIf(!hasTestDatabase)('public catalog API (Neon test branch)', () =>
         expect(res.status).toBe(200)
         expect(res.body).toEqual({
           data: [],
-          meta: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+          meta: { page: 1, pageSize: 20, total: 0, totalPages: 0, locale: 'id', fallback: false },
         })
       }
     })

@@ -25,7 +25,12 @@ const row = {
 
 const businessProfile = {
   getContactDefaults: () =>
-    Promise.resolve({ whatsappNumber: null, whatsappGreeting: null, timezone: 'Asia/Jakarta' }),
+    Promise.resolve({
+      whatsappNumber: null,
+      whatsappGreeting: null,
+      timezone: 'Asia/Jakarta',
+      fallback: false,
+    }),
 }
 
 function build(overrides: Partial<OutletsRepository> = {}) {
@@ -46,13 +51,13 @@ describe('outlets service', () => {
   it('lists active outlets', async () => {
     const { service } = build()
 
-    await expect(service.list()).resolves.toHaveLength(1)
+    await expect(service.list('id')).resolves.toHaveLength(1)
   })
 
   it('returns the detail for a known slug', async () => {
     const { service, findActiveBySlug } = build()
 
-    const dto = await service.getBySlug('a')
+    const dto = await service.getBySlug('a', 'id')
 
     expect(dto.serviceAreas).toEqual([])
     expect(findActiveBySlug).toHaveBeenCalledWith('a')
@@ -61,12 +66,12 @@ describe('outlets service', () => {
   it('throws NotFoundError for an unknown or inactive slug', async () => {
     const { service } = build({ findActiveBySlug: vi.fn().mockResolvedValue(null) })
 
-    await expect(service.getBySlug('missing')).rejects.toBeInstanceOf(NotFoundError)
+    await expect(service.getBySlug('missing', 'id')).rejects.toBeInstanceOf(NotFoundError)
   })
 
   it('returns null when there is no primary outlet', async () => {
     const { service } = build({ findPrimary: vi.fn().mockResolvedValue(null) })
 
-    await expect(service.getPrimary()).resolves.toBeNull()
+    await expect(service.getPrimary('id')).resolves.toBeNull()
   })
 })

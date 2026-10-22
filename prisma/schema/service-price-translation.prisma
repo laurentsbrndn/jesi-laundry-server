@@ -1,0 +1,16 @@
+/// Visitor-facing text of a price variant in one language.
+model ServicePriceTranslation {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  servicePriceId String   @map("service_price_id") @db.Uuid
+  /// BCP 47 code such as "id" or "en". A string on purpose: a new language needs no migration.
+  locale         String   @db.VarChar(12)
+  label          String   @db.VarChar(100)
+  note           String?  @db.VarChar(200)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  servicePrice ServicePrice @relation(fields: [servicePriceId], references: [id], onDelete: Cascade)
+
+  @@unique([servicePriceId, locale])
+  @@map("service_price_translations")
+}

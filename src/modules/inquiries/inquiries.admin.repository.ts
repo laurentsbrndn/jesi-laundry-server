@@ -1,4 +1,5 @@
 import type { DbTransaction } from '../../core/db/transaction.js'
+import { DEFAULT_LOCALE } from '../../core/i18n/locales.js'
 import type { InquiryStatus, InquiryType } from '../../generated/prisma/client.js'
 
 type InquiriesDb = Pick<DbTransaction, 'inquiry'>
@@ -18,7 +19,14 @@ const inquirySelect = {
   notifiedAt: true,
   createdAt: true,
   updatedAt: true,
-  service: { select: { id: true, name: true, slug: true } },
+  /** The service is named in the default language (admin staff read the default language). */
+  service: {
+    select: {
+      id: true,
+      slug: true,
+      translations: { where: { locale: DEFAULT_LOCALE }, select: { locale: true, name: true } },
+    },
+  },
   outlet: { select: { id: true, name: true, slug: true } },
   handledBy: { select: { id: true, name: true } },
 } as const

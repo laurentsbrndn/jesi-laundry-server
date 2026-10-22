@@ -7,6 +7,7 @@ import {
   createPromotionBody,
   idParams,
   listPromotionsQuery,
+  translationParams,
   updatePromotionBody,
 } from './promotions.admin.schema.js'
 import type { PromotionsAdminService } from './promotions.admin.service.js'
@@ -15,6 +16,7 @@ export const validateList = validate({ query: listPromotionsQuery })
 export const validateId = validate({ params: idParams })
 export const validateCreate = validate({ body: createPromotionBody })
 export const validateUpdate = validate({ params: idParams, body: updatePromotionBody })
+export const validateTranslation = validate({ params: translationParams })
 export const validateReorder = validate({ body: reorderBody })
 
 /** `meta.warnings` is only present when there is something to warn about. */
@@ -45,6 +47,11 @@ export function createPromotionsAdminController(service: PromotionsAdminService)
     },
     remove: async (req: Request, res: Response): Promise<void> => {
       await service.remove(getActor(req, res), validateId.get(res).params.id)
+      noContent(res)
+    },
+    removeTranslation: async (req: Request, res: Response): Promise<void> => {
+      const { params } = validateTranslation.get(res)
+      await service.removeTranslation(getActor(req, res), params.id, params.locale)
       noContent(res)
     },
     reorder: async (req: Request, res: Response): Promise<void> => {
