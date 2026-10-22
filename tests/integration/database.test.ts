@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { seedDatabase } from '../../prisma/seed-database.js'
+import { seedDatabase, seedOwner } from '../../prisma/seed-database.js'
 import { mapPrismaError } from '../../src/core/errors/prisma-errors.js'
 import { logger } from '../../src/core/logger.js'
 import { hashPassword } from '../../src/core/security/password.js'
@@ -76,6 +76,67 @@ describe.skipIf(!hasTestDatabase)('database (Neon test branch)', () => {
     expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: 1 } })).name).toBe(
       'Jesi Laundry Edited',
     )
+  })
+
+  describe('the OWNER-only seed (the only one allowed in production)', () => {
+    const admin = async () => ({
+      email: 'owner@example.id',
+      passwordHash: await hashPassword('a-long-passphrase'),
+    })
+
+    it('creates the OWNER and no other row in any table', async () => {
+      const created = await seedOwner(prisma, await admin(), logger)
+
+      expect(created).toEqual({ adminUser: 1 })
+      expect(await tableCounts()).toEqual({
+        adminUsers: 1,
+        profiles: 0,
+        outlets: 0,
+        hours: 0,
+        areas: 0,
+        categories: 0,
+        services: 0,
+        prices: 0,
+        faqs: 0,
+      })
+      expect(await prisma.adminUser.findFirstOrThrow()).toMatchObject({
+        email: 'owner@example.id',
+        role: 'OWNER',
+        isActive: true,
+      })
+      expect(await prisma.mediaAsset.count()).toBe(0)
+      expect(await prisma.testimonial.count()).toBe(0)
+      expect(await prisma.promotion.count()).toBe(0)
+      expect(await prisma.galleryItem.count()).toBe(0)
+    })
+
+    it('is idempotent and never changes an existing account (not even its password)', async () => {
+      await seedOwner(prisma, await admin(), logger)
+      const before = await prisma.adminUser.findFirstOrThrow()
+
+      const again = await seedOwner(
+        prisma,
+        { email: 'owner@example.id', passwordHash: await hashPassword('another-passphrase') },
+        logger,
+      )
+
+      expect(again).toEqual({})
+      expect(await prisma.adminUser.count()).toBe(1)
+      expect(await prisma.adminUser.findFirstOrThrow()).toEqual(before)
+    })
+
+    it('leaves the data of a live database alone', async () => {
+      await seedDatabase(prisma, undefined, logger)
+      await prisma.businessProfile.update({ where: { id: 1 }, data: { name: 'Nama Asli' } })
+      const before = await tableCounts()
+
+      await seedOwner(prisma, await admin(), logger)
+
+      expect(await tableCounts()).toEqual({ ...before, adminUsers: before.adminUsers + 1 })
+      expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: 1 } })).name).toBe(
+        'Nama Asli',
+      )
+    })
   })
 
   it('creates no admin when no credentials are given', async () => {

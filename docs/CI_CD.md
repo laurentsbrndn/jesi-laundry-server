@@ -18,7 +18,7 @@ CI hanya menjalankan `npm run test:unit`: seluruh tes yang tidak butuh database 
 
 > **Jalankan `npm test` (suite penuh, termasuk tes integrasi) di laptop Anda sebelum setiap push ke `main`.** CI yang hijau berarti lint, typecheck, dokumen OpenAPI, dan tes tanpa database lulus; tidak berarti perilaku terhadap database sudah teruji.
 
-Alasannya jarak: runner GitHub berada jauh dari Neon di Singapura, dan setiap tes integrasi melakukan puluhan round trip database (data diperiksa dan di-reset sebelum tiap tes). Suite penuh dari laptop Anda (setelah reset dipercepat, lihat tabel di bawah) memakai sekitar 6 menit; dari runner GitHub latensinya jauh lebih tinggi. Angka CI belum pernah diukur dan sengaja tidak ditebak di sini. Dengan satu branch `test` bersama, dua suite juga tidak boleh berjalan bersamaan, yang tidak bisa dijamin oleh CI untuk run dari laptop.
+Alasannya jarak: runner GitHub berada jauh dari Neon di Singapura, dan setiap tes integrasi melakukan puluhan round trip database (data diperiksa dan di-reset sebelum tiap tes). Suite penuh dari laptop Anda (setelah reset dipercepat, lihat tabel di bawah) memakai 6 sampai 11 menit tergantung kecepatan Neon saat itu (342 dan 635 detik pada dua run terakhir); dari runner GitHub latensinya jauh lebih tinggi. Angka CI belum pernah diukur dan sengaja tidak ditebak di sini. Dengan satu branch `test` bersama, dua suite juga tidak boleh berjalan bersamaan, yang tidak bisa dijamin oleh CI untuk run dari laptop.
 
 Yang terukur dari laptop (latensi satu round trip ke Neon sekitar 31 ms):
 
@@ -107,7 +107,7 @@ Vercel men-deploy kode begitu `main` berubah, sedangkan migrasi manual. Karena i
 ## Konfigurasi Vercel
 
 - **Region fungsi**: `vercel.json` berisi `"regions": ["sin1"]` (Singapura). Branch Neon berada di `ap-southeast-1` (Singapura), jadi fungsi dan database berdekatan. Bila suatu hari proyek Neon dipindah ke `ap-southeast-2` (Sydney), ganti menjadi `syd1`. Paket Hobby hanya boleh memilih satu region.
-- **Cron**: `0 19 * * *` (02:00 WIB) memanggil `/api/v1/internal/cron/cleanup`. Vercel mengirim `CRON_SECRET` sebagai Bearer token; isi variabel `CRON_SECRET` di Vercel untuk environment Production (daftar lengkap variabel Vercel ada di README, sub-fase 8.5).
+- **Cron**: `0 19 * * *` (02:00 WIB) memanggil `/api/v1/internal/cron/cleanup`. Vercel mengirim `CRON_SECRET` sebagai Bearer token; isi variabel `CRON_SECRET` di Vercel untuk environment Production (daftar lengkap variabel ada di `README.md` bagian 3, dan langkah deploy ada di bagian 9).
 - **Environment**: Production memakai branch Neon `main`; Preview dan Development memakai `dev`.
 
 ## Yang tidak dilakukan saat menulis workflow ini

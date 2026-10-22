@@ -17,28 +17,46 @@ export interface SeedAdmin {
 
 export type SeedSummary = Record<string, number>
 
+const summaryCounter =
+  (created: SeedSummary) =>
+  (entity: string, amount = 1) => {
+    created[entity] = (created[entity] ?? 0) + amount
+  }
+
 /**
- * Inserts sample content. Idempotent and never destructive: a row is created only when it is
- * missing, and existing rows are never updated, so owner edits survive repeated runs.
+ * Creates the first OWNER account and nothing else. This is the only thing a production database is
+ * ever seeded with. Idempotent: an account with this email is left exactly as it is (its password is
+ * never changed here; use `npm run admin:reset-password` for that).
  */
-export async function seedDatabase(
+export async function seedOwner(
   prisma: PrismaClient,
-  admin: SeedAdmin | undefined,
+  admin: SeedAdmin,
   logger: Logger,
 ): Promise<SeedSummary> {
   const created: SeedSummary = {}
-  const count = (entity: string): void => {
-    created[entity] = (created[entity] ?? 0) + 1
-  }
-
-  if (admin === undefined) {
-    logger.warn('SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are not set: skipping the OWNER admin')
-  } else if ((await prisma.adminUser.findUnique({ where: { email: admin.email } })) === null) {
+  if ((await prisma.adminUser.findUnique({ where: { email: admin.email } })) === null) {
     await prisma.adminUser.create({
       data: { email: admin.email, name: 'Owner', passwordHash: admin.passwordHash, role: 'OWNER' },
     })
-    count('adminUser')
+    summaryCounter(created)('adminUser')
+    logger.info('Seed: created the OWNER account')
+  } else {
+    logger.info('Seed: an account with this email already exists, nothing to do')
   }
+  return created
+}
+
+/**
+ * Inserts SAMPLE content with placeholder contact data and prices: for local development only, never
+ * for production (the seed command refuses that). Idempotent and never destructive: a row is created
+ * only when it is missing, and existing rows are never updated, so edits survive repeated runs.
+ */
+export async function seedSampleContent(
+  prisma: PrismaClient,
+  logger: Logger,
+): Promise<SeedSummary> {
+  const created: SeedSummary = {}
+  const count = summaryCounter(created)
 
   if ((await prisma.businessProfile.findUnique({ where: { id: 1 } })) === null) {
     await prisma.businessProfile.create({ data: { id: 1, ...BUSINESS_PROFILE } })
@@ -113,4 +131,21 @@ export async function seedDatabase(
 
   logger.info({ created }, Object.keys(created).length === 0 ? 'Seed: nothing to do' : 'Seed done')
   return created
+}
+
+/** The development seed: the OWNER (when credentials are given) plus the sample content. */
+export async function seedDatabase(
+  prisma: PrismaClient,
+  admin: SeedAdmin | undefined,
+  logger: Logger,
+): Promise<SeedSummary> {
+  const owner = admin === undefined ? {} : await seedOwner(prisma, admin, logger)
+  if (admin === undefined) {
+    logger.warn('SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are not set: skipping the OWNER admin')
+  }
+  const sample = await seedSampleContent(prisma, logger)
+  const merged: SeedSummary = { ...owner }
+  for (const [entity, amount] of Object.entries(sample))
+    merged[entity] = (merged[entity] ?? 0) + amount
+  return merged
 }

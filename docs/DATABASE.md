@@ -173,16 +173,17 @@ Deleting a `MediaAsset` via the API returns `409 CONFLICT` with the list of usag
 
 ## Retention (spec §7)
 
-`Inquiry` holds personal data. The cleanup cron (phase 8) deletes inquiries with status `SPAM` older than 30 days and `CLOSED` older than 365 days, plus expired `AdminSession` rows. The periods are pending owner confirmation.
+`Inquiry` holds personal data. The daily cleanup cron (`/api/v1/internal/cron/cleanup`) deletes inquiries with status `SPAM` that have not changed for 30 days and `CLOSED` ones that have not changed for 365 days, plus expired `AdminSession` rows. The periods were confirmed by the owner (2026-10-22) and can be changed with `INQUIRY_RETENTION_SPAM_DAYS` and `INQUIRY_RETENTION_CLOSED_DAYS`; age counts from the last change (`updatedAt`). Other statuses are never deleted automatically, and the audit log has no automatic deletion.
 
 ## Working with the database
 
-| Command               | Purpose                                                                           |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `npm run db:migrate`  | Create and apply a migration on the Neon `dev` branch, then regenerate the client |
-| `npm run db:deploy`   | Apply existing migrations (used by CI against `main`)                             |
-| `npm run db:seed`     | Idempotent sample content; never updates or deletes existing rows                 |
-| `npm run db:studio`   | Prisma Studio on the `dev` branch                                                 |
-| `npm run db:generate` | Regenerate the client in `src/generated/prisma` (also runs on `postinstall`)      |
+| Command                  | Purpose                                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run db:migrate`     | Create and apply a migration on the Neon `dev` branch, then regenerate the client                                           |
+| `npm run db:deploy`      | Apply existing migrations (production: the manual job in `.github/workflows/ci.yml`)                                        |
+| `npm run db:seed`        | Creates the first OWNER account only (the one seed allowed in production)                                                   |
+| `npm run db:seed:sample` | Idempotent sample content for local development; refused with `NODE_ENV=production`; never updates or deletes existing rows |
+| `npm run db:studio`      | Prisma Studio on the `dev` branch                                                                                           |
+| `npm run db:generate`    | Regenerate the client in `src/generated/prisma` (also runs on `postinstall`)                                                |
 
 Never edit an applied migration; add a new one instead.
