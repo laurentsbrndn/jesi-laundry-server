@@ -8,6 +8,10 @@ Full spec: `docs/PROMPT_JESI_LAUNDRY_BACKEND.md`. Read only the sections needed 
 - `npm run dev:vercel` — local server via `vercel dev` (Vercel runtime) · `npm run dev:node` — plain Node via tsx watch
 - `npm run lint` · `npm run typecheck` · `npm test`
 - `npm run db:migrate` (Neon `dev` branch) · `npm run db:seed` · `npm run db:studio`
+- `npm run db:seed` — cre   ates the first OWNER only (safe for any database)
+- `npm run db:seed:sample` — sample content; refused when NODE_ENV=production, asks to confirm the target
+- `npm run admin:reset-password -- --email <email>` — recover an admin account (check the target host first)
+- `npm run test:unit` — database-free tests (what CI runs); `npm test` runs everything
 
 ## Working rules
 - One phase at a time. Plan first, wait for my approval, then implement. Stop after each phase.
