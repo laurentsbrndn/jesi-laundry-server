@@ -10,7 +10,7 @@
   "scripts": {
     "dev:vercel": "vercel dev",
     "dev:node": "tsx watch --env-file-if-exists=.env src/local.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && node scripts/check-vercel-types.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",

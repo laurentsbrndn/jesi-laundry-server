@@ -13,6 +13,11 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
+    // helmet ships index.d.cts (require) and index.d.mts (import) with the same declarations. The
+    // Vercel build resolves modules without the importing file's format, so it picks index.d.cts,
+    // where `helmet()` is not callable from an ES module (TS2349). Pin the ESM typings so every
+    // resolver agrees. npm run typecheck runs scripts/check-vercel-types.mjs to catch this class.
+    "paths": { "helmet": ["./node_modules/helmet/index.d.mts"] },
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmit": true

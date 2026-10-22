@@ -104,6 +104,10 @@ Vercel men-deploy kode begitu `main` berubah, sedangkan migrasi manual. Karena i
 - **Menghapus atau mengganti nama** kolom: deploy kode yang tidak lagi memakainya **dulu**, baru jalankan migrasi penghapusan di rilis berikutnya.
 - Jangan pernah mengubah migrasi yang sudah diterapkan; buat migrasi baru.
 
+## Cek tipe ala Vercel
+
+Build Vercel untuk Express memeriksa tipe dengan resolver modul milik `@vercel/node`, bukan dengan `tsc` biasa. Resolver itu memanggil `ts.resolveModuleName` tanpa menyertakan format modul file yang mengimpor, sehingga di bawah `NodeNext` paket ganda (CJS dan ESM) diselesaikan dengan kondisi `require`. `helmet` memiliki `index.d.cts` dan `index.d.mts`; dari file ESM, `index.d.cts` membuat `helmet()` tidak bisa dipanggil (TS2349), jadi `tsc --noEmit` lokal lulus tetapi deploy gagal. Karena itu `tsconfig.json` memakai `paths` yang menunjuk `helmet` ke `index.d.mts`, dan `npm run typecheck` menjalankan juga `scripts/check-vercel-types.mjs`, yaitu emulasi resolver tersebut (bukan Vercel asli, tanpa dependensi baru) yang memeriksa semua file `src/` selain tes dan berhenti dengan exit code 1 beserta pesan yang jelas bila ada error. Bila penjaga ini gagal: baca error pertamanya; jika paketnya punya `.d.cts` dan `.d.mts` yang berbeda, tambahkan entri `paths` ke berkas tipe ESM-nya seperti untuk `helmet` (atau perbarui paketnya), lalu jalankan ulang `npm run typecheck`. Bila `tsc` gagal tetapi penjaga lulus, atau sebaliknya setelah `@vercel/node` berubah, sesuaikan skripnya agar tetap meniru resolver terbaru.
+
 ## Konfigurasi Vercel
 
 - **Region fungsi**: `vercel.json` berisi `"regions": ["sin1"]` (Singapura). Branch Neon berada di `ap-southeast-1` (Singapura), jadi fungsi dan database berdekatan. Bila suatu hari proyek Neon dipindah ke `ap-southeast-2` (Sydney), ganti menjadi `syd1`. Paket Hobby hanya boleh memilih satu region.
