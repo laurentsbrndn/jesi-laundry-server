@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseEnv } from './env.js'
 
+const CRON = 'c'.repeat(32)
+
 const BASE = {
   CORS_ORIGINS: 'http://localhost:5173',
   DATABASE_URL: 'postgresql://user:pass@ep-x-pooler.region.aws.neon.tech/neondb?sslmode=require',
@@ -24,6 +26,8 @@ describe('parseEnv', () => {
       SESSION_TTL_DAYS: 7,
       COOKIE_SAMESITE: 'lax',
       CLOUDINARY_FOLDER: 'jesi-laundry',
+      INQUIRY_RETENTION_SPAM_DAYS: 30,
+      INQUIRY_RETENTION_CLOSED_DAYS: 365,
     })
   })
 
@@ -164,6 +168,7 @@ describe('parseEnv', () => {
         RESEND_API_KEY: 're_test',
         MAIL_FROM: 'noreply@example.id',
         INQUIRY_NOTIFY_TO: 'owner@example.id',
+        CRON_SECRET: CRON,
       }
 
       expect(
@@ -187,6 +192,7 @@ describe('parseEnv', () => {
       CLOUDINARY_API_SECRET: 'secret-value',
       TURNSTILE_ENABLED: 'true',
       TURNSTILE_SECRET_KEY: 'secret',
+      CRON_SECRET: CRON,
       ...MAIL,
     }
 
@@ -349,6 +355,7 @@ describe('parseEnv', () => {
       RESEND_API_KEY: 're_test',
       MAIL_FROM: 'noreply@example.id',
       INQUIRY_NOTIFY_TO: 'owner@example.id',
+      CRON_SECRET: CRON,
     }
 
     it('is optional outside production and the folder defaults to jesi-laundry', () => {
@@ -407,6 +414,65 @@ describe('parseEnv', () => {
     it('requires the credentials in production', () => {
       expect(() => parseEnv({ ...BASE, ...PRODUCTION })).toThrowError(/required in production/)
       expect(parseEnv({ ...BASE, ...PRODUCTION, ...CLOUD }).NODE_ENV).toBe('production')
+    })
+  })
+
+  describe('cleanup cron and retention', () => {
+    it('defaults to 30 days for spam and 365 days for closed inquiries, with no cron secret', () => {
+      const parsed = parseEnv(BASE)
+
+      expect(parsed.INQUIRY_RETENTION_SPAM_DAYS).toBe(30)
+      expect(parsed.INQUIRY_RETENTION_CLOSED_DAYS).toBe(365)
+      expect(parsed.CRON_SECRET).toBeUndefined()
+      expect(
+        parseEnv({ ...BASE, INQUIRY_RETENTION_SPAM_DAYS: '' }).INQUIRY_RETENTION_SPAM_DAYS,
+      ).toBe(30)
+    })
+
+    it('accepts custom retention days and a cron secret of 32+ characters', () => {
+      const parsed = parseEnv({
+        ...BASE,
+        INQUIRY_RETENTION_SPAM_DAYS: '7',
+        INQUIRY_RETENTION_CLOSED_DAYS: '180',
+        CRON_SECRET: CRON,
+      })
+
+      expect(parsed).toMatchObject({
+        INQUIRY_RETENTION_SPAM_DAYS: 7,
+        INQUIRY_RETENTION_CLOSED_DAYS: 180,
+        CRON_SECRET: CRON,
+      })
+    })
+
+    it.each([
+      ['INQUIRY_RETENTION_SPAM_DAYS', '0'],
+      ['INQUIRY_RETENTION_SPAM_DAYS', '-5'],
+      ['INQUIRY_RETENTION_SPAM_DAYS', '1.5'],
+      ['INQUIRY_RETENTION_SPAM_DAYS', 'soon'],
+      ['INQUIRY_RETENTION_CLOSED_DAYS', '3651'],
+      ['CRON_SECRET', 'short'],
+    ])('rejects %s=%s', (key, value) => {
+      expect(() => parseEnv({ ...BASE, [key]: value })).toThrowError(new RegExp(key))
+    })
+
+    it('requires the cron secret in production', () => {
+      const production = {
+        ...BASE,
+        NODE_ENV: 'production',
+        UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+        UPSTASH_REDIS_REST_TOKEN: 'token',
+        CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+        CLOUDINARY_API_KEY: '123456789012345',
+        CLOUDINARY_API_SECRET: 'secret-value',
+        TURNSTILE_ENABLED: 'true',
+        TURNSTILE_SECRET_KEY: 'secret',
+        RESEND_API_KEY: 're_test',
+        MAIL_FROM: 'noreply@example.id',
+        INQUIRY_NOTIFY_TO: 'owner@example.id',
+      }
+
+      expect(() => parseEnv(production)).toThrowError(/CRON_SECRET: Required in production/)
+      expect(parseEnv({ ...production, CRON_SECRET: CRON }).CRON_SECRET).toBe(CRON)
     })
   })
 })

@@ -25,6 +25,14 @@ describe('createApp', () => {
     })
   })
 
+  it('mounts the cron route closed: 401 without the secret, never cached', async () => {
+    const res = await request(app).get('/api/v1/internal/cron/cleanup')
+
+    expect(res.status).toBe(401)
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect((res.body as { error: { code: string } }).error.code).toBe('UNAUTHENTICATED')
+  })
+
   it('echoes a well-formed incoming X-Request-Id', async () => {
     const res = await request(app).get('/api/v1/health').set('X-Request-Id', 'req_12345.abc-DEF')
 

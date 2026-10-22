@@ -5,6 +5,7 @@ import { env } from '../../config/env.js'
 import { createAuthModule, type AuthModule } from '../../modules/auth/index.js'
 import { createInquiriesRouter } from '../../modules/inquiries/index.js'
 import { healthPublicRouter } from '../../modules/health/index.js'
+import { maintenanceInternalRouter } from '../../modules/maintenance/index.js'
 import { createRateLimiter } from '../rate-limit/create-rate-limiter.js'
 import type { RateLimiter } from '../rate-limit/rate-limiter.js'
 import { errorHandler } from '../middleware/error-handler.js'
@@ -22,6 +23,8 @@ interface CreateAppOptions {
   inquiriesRouter?: Router
   /** Replaces the auth module, e.g. with test limiters and a fixed clock (tests). */
   auth?: AuthModule
+  /** Replaces the internal cron router, e.g. with a known secret and a fixed clock (tests). */
+  internalRouter?: Router
   /** Replaces the admin media router, e.g. with a fake Cloudinary (tests). */
   mediaAdminRouter?: Router
 }
@@ -54,6 +57,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(noStore)
 
   app.use('/api/v1', healthPublicRouter)
+  // Cron routes: authenticated by CRON_SECRET, outside the public limiter and cache.
+  app.use('/api/v1/internal', options.internalRouter ?? maintenanceInternalRouter)
   // Admin goes before the public router, whose cache headers must never apply to admin responses.
   app.use(
     '/api/v1/admin',

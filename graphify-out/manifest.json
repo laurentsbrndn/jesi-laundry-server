@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "src/config/env.test.ts": {
-    "mtime": 1792592622.599673,
-    "seen": 1792593066.496895,
-    "ast_hash": "5091e1e161a851af192a506652a0a961",
+    "mtime": 1792644145.553838,
+    "seen": 1792644774.3807302,
+    "ast_hash": "5abdc27c1ac86064ffe6520a0b42496b",
     "semantic_hash": ""
   },
   "src/config/env.ts": {
-    "mtime": 1792592607.3717682,
-    "seen": 1792593066.496895,
-    "ast_hash": "8293964d79fa96481d068838183ef5eb",
+    "mtime": 1792644145.2568693,
+    "seen": 1792644774.3807309,
+    "ast_hash": "e848635ff0fbbeacdcb9b8adc584b284",
     "semantic_hash": ""
   },
   "src/core/errors/app-error.ts": {
@@ -60,15 +60,15 @@
     "semantic_hash": ""
   },
   "src/core/http/create-app.test.ts": {
-    "mtime": 1792587940.8628693,
-    "seen": 1792588468.793988,
-    "ast_hash": "a5ddff308d3c75d33ef7a11f5257f48f",
+    "mtime": 1792644326.511929,
+    "seen": 1792644774.380954,
+    "ast_hash": "e376a22ccfe92655103b4d7dc60beb94",
     "semantic_hash": ""
   },
   "src/core/http/create-app.ts": {
-    "mtime": 1792592729.6037962,
-    "seen": 1792593066.4971058,
-    "ast_hash": "9091d13619928ebb500118444eecd4e8",
+    "mtime": 1792644184.362436,
+    "seen": 1792644774.380955,
+    "ast_hash": "92d202410f7f514fc0e4da16a1445019",
     "semantic_hash": ""
   },
   "src/core/http/response.test.ts": {
@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "vercel.json": {
-    "mtime": 1792573251.893822,
-    "seen": 1792573586.908051,
-    "ast_hash": "1dbde1d02bb90e1747d05147e64c7965",
+    "mtime": 1792644145.3105702,
+    "seen": 1792644774.384084,
+    "ast_hash": "6a1d31ad6728436c5d8aeb558e4ec286",
     "semantic_hash": ""
   },
   "vitest.config.ts": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1792643369.674846,
-    "seen": 1792643809.42804,
-    "ast_hash": "1a4444b0ffcee97e8781f5f49d63b285",
+    "mtime": 1792644326.5172951,
+    "seen": 1792644774.384126,
+    "ast_hash": "132be400465a890deef8ae9b9f30866f",
     "semantic_hash": ""
   },
   "docs/PROMPT_JESI_LAUNDRY_BACKEND.md": {
@@ -828,9 +828,9 @@
     "semantic_hash": ""
   },
   "tests/helpers/app.ts": {
-    "mtime": 1792592729.3203528,
-    "seen": 1792593066.498858,
-    "ast_hash": "aaf3ab686a4bf5158e29e4983169d6cd",
+    "mtime": 1792644184.3626387,
+    "seen": 1792644774.383828,
+    "ast_hash": "25b0ebd655a62b9ab17742ccc709aff2",
     "semantic_hash": ""
   },
   "tests/integration/public-catalog.test.ts": {
@@ -1887,6 +1887,60 @@
     "mtime": 1792643322.8481896,
     "seen": 1792643809.427831,
     "ast_hash": "f73f17470c7f2a35cab567f646aa7893",
+    "semantic_hash": ""
+  },
+  "src/core/middleware/require-cron-secret.test.ts": {
+    "mtime": 1792644221.1970172,
+    "seen": 1792644774.381217,
+    "ast_hash": "639d361f77e543e1ecac5b0b01eafa56",
+    "semantic_hash": ""
+  },
+  "src/core/middleware/require-cron-secret.ts": {
+    "mtime": 1792644145.6587925,
+    "seen": 1792644774.381218,
+    "ast_hash": "e3aa5d317329034e2b2e86554aed3a30",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/index.ts": {
+    "mtime": 1792644159.76764,
+    "seen": 1792644774.383019,
+    "ast_hash": "05deefd3842e21563acfcc7076fc80ed",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/maintenance.controller.ts": {
+    "mtime": 1792644145.2741888,
+    "seen": 1792644774.383019,
+    "ast_hash": "4ff2c8614fc25cc8d6821f0e83f35ac1",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/maintenance.internal.routes.ts": {
+    "mtime": 1792644145.2761638,
+    "seen": 1792644774.38302,
+    "ast_hash": "2561cd3d0a19cb23f948cbb0c79b2a73",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/maintenance.repository.ts": {
+    "mtime": 1792644145.268294,
+    "seen": 1792644774.383021,
+    "ast_hash": "cbb44d9e1a7cd1d7327674f72da9a7fd",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/maintenance.service.test.ts": {
+    "mtime": 1792644207.689951,
+    "seen": 1792644774.383021,
+    "ast_hash": "97c128c8a4ac7ac78a06db08cb156547",
+    "semantic_hash": ""
+  },
+  "src/modules/maintenance/maintenance.service.ts": {
+    "mtime": 1792644145.2714121,
+    "seen": 1792644774.383022,
+    "ast_hash": "9116be4f9143e4b43963a57d6d715eaa",
+    "semantic_hash": ""
+  },
+  "tests/integration/cron-cleanup.test.ts": {
+    "mtime": 1792644291.1254222,
+    "seen": 1792644774.383997,
+    "ast_hash": "3e41a15dc0179fc7e2940be9b22c4c38",
     "semantic_hash": ""
   }
 }

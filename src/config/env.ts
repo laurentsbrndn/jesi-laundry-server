@@ -88,6 +88,11 @@ const envSchema = z
     ),
     SESSION_TTL_DAYS: withDefault(z.coerce.number().int().min(1).max(30).default(7)),
     COOKIE_SAMESITE: withDefault(z.enum(['lax', 'none']).default('lax')),
+    CRON_SECRET: optional(z.string().min(32, 'Must be at least 32 characters')),
+    INQUIRY_RETENTION_SPAM_DAYS: withDefault(z.coerce.number().int().min(1).max(3650).default(30)),
+    INQUIRY_RETENTION_CLOSED_DAYS: withDefault(
+      z.coerce.number().int().min(1).max(3650).default(365),
+    ),
     COOKIE_DOMAIN: optional(
       z
         .string()
@@ -152,6 +157,11 @@ const envSchema = z
         path: ['UPSTASH_REDIS_REST_URL'],
         message: 'UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required in production',
       })
+    }
+
+    // The cleanup cron is authenticated by this secret; without it the route can never be called.
+    if (production && value.CRON_SECRET === undefined) {
+      require('CRON_SECRET', 'Required in production (Vercel sends it to the cron route)')
     }
 
     // Either both seed credentials are given or neither (spec §9.6).
