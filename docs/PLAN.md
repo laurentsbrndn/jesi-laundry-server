@@ -408,7 +408,7 @@ Verification: unit tests for the env rules, the constant-time guard, and the ser
 
 Other tests: the document is valid OpenAPI 3.1; it equals the committed file; operation ids are unique; every operation has a tag, a summary, and a 500; tags and security schemes are declared; path parameters match; no internal column (`ipHash`, `sortOrder`, …) appears in a schema; `mergePaths`; the text helpers.
 
-**Mandatory step for 8.3 (do not skip).** `tests/openapi/openapi-drift.test.ts` contains `ADMIN_ROUTES_NOT_YET_DOCUMENTED`, an explicit list of the 73 admin routes that exist but are not documented yet (everything under `/api/v1/admin/` except `/admin/auth/*`). **8.3 must delete this list and the test that checks it**, so that from then on every route of the app must be documented. The remaining tests of that file already cover the whole app. Do not add entries to the list; a new route must get an operation.
+**Mandatory step for 8.3 (done in 14.3).** The drift test had an explicit list of the 73 admin routes that were not documented yet (`ADMIN_ROUTES_NOT_YET_DOCUMENTED`); 8.3 documented them and deleted the list and the test that checked it, so every route of the app must now be documented.
 
 Findings and limits:
 
@@ -416,3 +416,18 @@ Findings and limits:
 2. The `Origin` rule for admin writes cannot be modeled as a header parameter, so it is described in the document description and in each admin write operation.
 3. `docs/openapi.json` is in `.prettierignore`: the generator owns its formatting (2-space JSON and a trailing newline).
 4. The README with usage instructions comes in 8.5.
+
+### 14.3 — OpenAPI: admin endpoints (implemented 2026-10-22)
+
+`docs/openapi.json` now documents all 91 operations of the app (73 admin operations added). Same pattern as 14.2: each module has an `<module>.admin.openapi.ts` (new `admin-users.openapi.ts`, `audit.openapi.ts`, `media.openapi.ts` for modules without a public part) with its operations and strict response schemas wrapped in `describesDto`, merged by `src/openapi/document.ts`. No new dependency.
+
+1. **Roles and the Origin rule** are stated in every operation's description by one helper (`adminDescription`: "Roles: OWNER and EDITOR." or "Role: OWNER only.", plus the Origin rule on writes). Tests check that every admin operation requires the session cookie, answers 401 and 403, states its roles, and mentions `Origin` on writes, and that the OWNER-only areas (admin users, audit log, business profile, outlets, inquiry delete) are not documented as open to EDITOR.
+2. **Errors**: `adminErrors()` adds 401 and 403 to the listed statuses (400, 404, 409, 413) plus the 500 every operation has. 404 is checked wherever a path has an `{id}`; 400 on every write with a body.
+3. **`meta.warnings`** is declared (through `dataWithWarnings`) on the operations that can answer it: create and update of outlets, services, prices, and promotions, with the cause in each description (coordinates outside Indonesia, an active service without an active price, a promotion that already ended). A test lists them, and the contract tests parse real warnings.
+4. **Conflict details**: the 409 of deleting a category or a media asset that is still used is documented together with its `details` shape.
+5. **Contract test** (`tests/integration/openapi-admin-contract.test.ts`, Neon `test` branch): every admin endpoint is called as an OWNER with realistic data, and each response is parsed with its strict schema (including the warnings, the 204 answers, and the error envelope).
+6. **Drift test**: the exclusion list is gone. Two-way equality between the documented operations and the routes of the real app now covers the whole app (admin routes included), and a new route without an operation fails the test.
+7. **Generator environment**: `tests/openapi/generator-environment.test.ts` runs the generator in a child process with an empty environment. It caught a real problem while writing 8.3: `admin-users.schema.ts` imported `newPasswordSchema` through the `auth` module's `index.ts`, which pulls in the database client and env parsing. The password rule now lives in `core/security/password-policy.ts` (re-exported by `auth.schema.ts`, so the auth module's API is unchanged), and the admin schema imports it from core.
+8. **Document description** now explains the admin conventions (sign-in, roles, pagination, warnings, reorder).
+
+Limits: the media register body documents the default upload folder (`jesi-laundry`); a deployment that sets `CLOUDINARY_FOLDER` differently accepts public ids inside its own folder. The cookie name in the security scheme is the default of `SESSION_COOKIE_NAME`.

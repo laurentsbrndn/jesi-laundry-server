@@ -9,6 +9,7 @@ interface Operation {
   operationId?: string
   tags?: string[]
   summary?: string
+  description?: string
   security?: Record<string, string[]>[]
   parameters?: { in: string; name: string; required?: boolean }[]
   responses?: Record<string, unknown>
@@ -93,18 +94,140 @@ describe('the generated document', () => {
     )
   })
 
-  it('never leaks internal columns into a response schema', () => {
+  it('never leaks secrets or internal columns into any schema', () => {
     const text = renderDocument()
 
-    for (const field of [
-      'ipHash',
-      'userAgent',
-      'passwordHash',
-      'tokenHash',
-      'handledById',
-      'sortOrder',
-    ]) {
+    for (const field of ['ipHash', 'userAgent', 'passwordHash', 'tokenHash', 'handledById']) {
       expect(text.includes(`"${field}"`), field).toBe(false)
+    }
+  })
+
+  it('keeps editorial columns out of the public schemas (admin schemas may show them)', () => {
+    const schemas = buildDocument().components?.schemas ?? {}
+    const publicSchemas = [
+      'BusinessProfile',
+      'Outlet',
+      'OutletDetail',
+      'ServiceCategory',
+      'ServiceCard',
+      'Service',
+      'ServiceDetail',
+      'Price',
+      'Testimonial',
+      'GalleryItem',
+      'Faq',
+      'Promotion',
+      'SiteBundle',
+    ]
+
+    for (const name of publicSchemas) {
+      const text = JSON.stringify(schemas[name])
+      for (const field of [
+        'sortOrder',
+        'isActive',
+        'isPublished',
+        'status',
+        'createdAt',
+        'updatedAt',
+      ]) {
+        expect(text.includes(`"${field}"`), `${name}.${field}`).toBe(false)
+      }
+    }
+  })
+})
+
+describe('the admin operations', () => {
+  const PUBLIC_ADMIN_PATHS = ['/admin/auth/login', '/admin/auth/logout']
+  const admin = () =>
+    operations().filter(
+      ({ path }) => path.startsWith('/admin/') && !PUBLIC_ADMIN_PATHS.includes(path),
+    )
+  const isWrite = (method: string) => method !== 'get'
+
+  it('exist for every admin module', () => {
+    const tags = new Set(admin().flatMap(({ operation }) => operation.tags ?? []))
+
+    expect(tags).toEqual(
+      new Set([
+        'Auth',
+        'Business profile',
+        'Outlets (admin)',
+        'Service areas',
+        'Catalog (admin)',
+        'Testimonials (admin)',
+        'Gallery (admin)',
+        'FAQs (admin)',
+        'Promotions (admin)',
+        'Inquiries (admin)',
+        'Media',
+        'Admin users',
+        'Audit log',
+      ]),
+    )
+  })
+
+  it('require the session cookie and answer 401 and 403', () => {
+    for (const { method, path, operation } of admin()) {
+      const label = `${method.toUpperCase()} ${path}`
+      expect(operation.security, label).toEqual([{ sessionCookie: [] }])
+      expect(operation.responses?.['401'], label).toBeDefined()
+      // "who am I" has no role or Origin rule, so nothing can be forbidden there.
+      if (path !== '/admin/auth/me') expect(operation.responses?.['403'], label).toBeDefined()
+    }
+  })
+
+  it('state their roles, and the Origin rule on every write', () => {
+    for (const { method, path, operation } of admin()) {
+      const label = `${method.toUpperCase()} ${path}`
+      const description = operation.description ?? ''
+      if (path === '/admin/auth/me' || path === '/admin/auth/password') continue
+      expect(description, label).toMatch(/^Roles?: (OWNER and EDITOR\.|OWNER only\.)/)
+      if (isWrite(method)) expect(description, label).toContain('Origin')
+    }
+  })
+
+  it('document 404 wherever a path has an {id}, and 409 or 400 for writes with a body', () => {
+    for (const { method, path, operation } of admin()) {
+      const label = `${method.toUpperCase()} ${path}`
+      const responses = Object.keys(operation.responses ?? {})
+      if (path.includes('{id}') && !path.endsWith('/reorder'))
+        expect(responses, label).toContain('404')
+      if (['post', 'put', 'patch'].includes(method) && !path.endsWith('/sign')) {
+        expect(responses, label).toContain('400')
+      }
+    }
+  })
+
+  it('give the OWNER-only areas to the right operations', () => {
+    const ownerOnly = (path: string, method: string) =>
+      operations().find((op) => op.path === path && op.method === method)?.operation.description ??
+      ''
+
+    expect(ownerOnly('/admin/admin-users', 'get')).toMatch(/^Role: OWNER only\./)
+    expect(ownerOnly('/admin/audit-logs', 'get')).toMatch(/^Role: OWNER only\./)
+    expect(ownerOnly('/admin/site', 'patch')).toMatch(/^Role: OWNER only\./)
+    expect(ownerOnly('/admin/outlets', 'post')).toMatch(/^Role: OWNER only\./)
+    expect(ownerOnly('/admin/inquiries/{id}', 'delete')).toMatch(/^Role: OWNER only\./)
+    expect(ownerOnly('/admin/service-areas/{id}', 'patch')).toMatch(/^Roles: OWNER and EDITOR\./)
+    expect(ownerOnly('/admin/services', 'post')).toMatch(/^Roles: OWNER and EDITOR\./)
+  })
+
+  it('declare meta.warnings on the operations that can answer them', () => {
+    const text = renderDocument()
+
+    expect(text).toContain('WarningsMeta')
+    for (const id of [
+      'createOutlet',
+      'updateOutlet',
+      'createService',
+      'updateService',
+      'createPrice',
+      'updatePrice',
+      'createPromotion',
+      'updatePromotion',
+    ]) {
+      const found = operations().find(({ operation }) => operation.operationId === id)
+      expect(JSON.stringify(found?.operation.responses), id).toContain('WarningsMeta')
     }
   })
 })

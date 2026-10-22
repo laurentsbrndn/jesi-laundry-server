@@ -97,3 +97,39 @@ export const mediaSchema = describesDto<MediaDto>()(
 )
 
 export const nullableMedia = mediaSchema.nullable()
+
+/** Success envelope of an admin create or update that can carry `meta.warnings`. */
+export const dataWithWarnings = <S extends z.ZodType>(data: S) =>
+  z.strictObject({ data, meta: warningsMeta.optional() })
+
+export type AdminRole = 'OWNER' | 'EDITOR'
+
+/** Every admin operation needs the session cookie. */
+export const SESSION_SECURITY = [{ sessionCookie: [] }]
+
+const ADMIN_ORIGIN_NOTE =
+  'A state-changing request must carry an `Origin` header listed in `CORS_ORIGINS`; otherwise it is refused with 403.'
+
+/**
+ * The description every admin operation starts with: who may call it and, for writes, the Origin
+ * rule. `extra` is the operation's own explanation.
+ */
+export function adminDescription(
+  roles: readonly AdminRole[],
+  options: { write: boolean; extra?: string },
+): string {
+  const who = roles.length === 2 ? 'Roles: OWNER and EDITOR.' : `Role: ${roles.join(', ')} only.`
+  const parts = [who, options.write ? ADMIN_ORIGIN_NOTE : undefined, options.extra]
+  return parts.filter((part): part is string => part !== undefined).join(' ')
+}
+
+/**
+ * Errors of an admin operation: 401 (no session) and 403 (wrong role or Origin) always, plus the
+ * given statuses, plus 413/500 where they can happen. Reads pass no body, so 413 is never listed there.
+ */
+export function adminErrors(...statuses: ErrorStatus[]): ZodOpenApiResponsesObject {
+  return errorResponses(401, 403, ...statuses)
+}
+
+/** The empty success answer of deletes, reorders, and password changes. */
+export const NO_CONTENT = { description: 'Done; there is no body' }

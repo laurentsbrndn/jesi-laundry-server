@@ -1,8 +1,8 @@
 import { z } from 'zod'
+import { newPasswordSchema } from '../../core/security/password-policy.js'
 import { paginationQuery } from '../../core/utils/pagination.js'
 import { booleanFlag } from '../../core/utils/query.js'
 import { singleLine } from '../../core/utils/text.js'
-import { newPasswordSchema } from '../auth/index.js'
 
 const role = z.enum(['OWNER', 'EDITOR'])
 const email = z

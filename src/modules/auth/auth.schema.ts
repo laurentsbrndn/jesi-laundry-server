@@ -1,13 +1,11 @@
 import { z } from 'zod'
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  newPasswordSchema,
+} from '../../core/security/password-policy.js'
 
-export const MIN_PASSWORD_LENGTH = 12
-export const MAX_PASSWORD_LENGTH = 128
-
-/** New passwords: length only (no composition rules). The upper bound keeps argon2 work bounded. */
-export const newPasswordSchema = z
-  .string()
-  .min(MIN_PASSWORD_LENGTH, `Must be at least ${MIN_PASSWORD_LENGTH} characters`)
-  .max(MAX_PASSWORD_LENGTH, `Must be at most ${MAX_PASSWORD_LENGTH} characters`)
+export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, newPasswordSchema }
 
 export const loginBody = z.object({
   email: z

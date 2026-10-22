@@ -1,14 +1,25 @@
 import { createDocument, type ZodOpenApiObject, type ZodOpenApiPathsObject } from 'zod-openapi'
 import pkg from '../../package.json' with { type: 'json' }
+import { adminUsersPaths } from '../modules/admin-users/admin-users.openapi.js'
+import { auditPaths } from '../modules/audit/audit.openapi.js'
 import { authPaths } from '../modules/auth/auth.openapi.js'
+import { businessProfileAdminPaths } from '../modules/business-profile/business-profile.admin.openapi.js'
+import { catalogAdminPaths } from '../modules/catalog/catalog.admin.openapi.js'
 import { catalogPaths } from '../modules/catalog/catalog.openapi.js'
+import { faqsAdminPaths } from '../modules/faqs/faqs.admin.openapi.js'
 import { faqsPaths } from '../modules/faqs/faqs.openapi.js'
+import { galleryAdminPaths } from '../modules/gallery/gallery.admin.openapi.js'
 import { galleryPaths } from '../modules/gallery/gallery.openapi.js'
 import { healthPaths } from '../modules/health/health.openapi.js'
+import { inquiriesAdminPaths } from '../modules/inquiries/inquiries.admin.openapi.js'
 import { inquiriesPaths } from '../modules/inquiries/inquiries.openapi.js'
 import { maintenancePaths } from '../modules/maintenance/maintenance.openapi.js'
+import { mediaPaths } from '../modules/media/media.openapi.js'
+import { outletsAdminPaths } from '../modules/outlets/outlets.admin.openapi.js'
 import { outletsPaths } from '../modules/outlets/outlets.openapi.js'
+import { promotionsAdminPaths } from '../modules/promotions/promotions.admin.openapi.js'
 import { promotionsPaths } from '../modules/promotions/promotions.openapi.js'
+import { testimonialsAdminPaths } from '../modules/testimonials/testimonials.admin.openapi.js'
 import { testimonialsPaths } from '../modules/testimonials/testimonials.openapi.js'
 import { sitePaths } from './site.js'
 
@@ -36,7 +47,7 @@ const DESCRIPTION = `REST API of the Jesi Laundry company-profile website.
 
 **Public API** (no sign-in). Rate limited to 300 requests per minute per visitor, and CDN-cacheable for 60 seconds.
 
-**Admin API** (\`/admin/…\`). Sign in with \`POST /admin/auth/login\`; the session lives in an HttpOnly cookie. Every state-changing admin request must carry an \`Origin\` header listed in \`CORS_ORIGINS\`, otherwise it is refused with 403. Roles: OWNER can do everything; EDITOR manages content and inquiries.
+**Admin API** (\`/admin/…\`). Sign in with \`POST /admin/auth/login\`; the session lives in an HttpOnly cookie. Every state-changing admin request must carry an \`Origin\` header listed in \`CORS_ORIGINS\`, otherwise it is refused with 403. Each operation states its roles: OWNER can do everything; EDITOR manages content (catalog, testimonials, gallery, FAQs, promotions, service areas, media) and inquiries, but not the business profile, outlets, admin accounts, the audit log, or deleting an inquiry. Admin lists are paginated (\`page\`, \`pageSize\` up to 100) and include inactive and unpublished items. A create or update can answer with \`meta.warnings\` when it was accepted but needs attention (for example coordinates outside Indonesia, a service without an active price, a promotion that already ended); these are cautions, not errors. Ordering endpoints (\`…/reorder\`) take the ids in their new order and answer 204.
 
 **Internal** (\`/internal/…\`) routes are for Vercel Cron and use a bearer secret.`
 
@@ -68,6 +79,18 @@ export function buildDocument() {
       { name: 'Promotions' },
       { name: 'Inquiries' },
       { name: 'Auth' },
+      { name: 'Business profile' },
+      { name: 'Outlets (admin)' },
+      { name: 'Service areas' },
+      { name: 'Catalog (admin)' },
+      { name: 'Testimonials (admin)' },
+      { name: 'Gallery (admin)' },
+      { name: 'FAQs (admin)' },
+      { name: 'Promotions (admin)' },
+      { name: 'Inquiries (admin)' },
+      { name: 'Media' },
+      { name: 'Admin users' },
+      { name: 'Audit log' },
       { name: 'Internal' },
     ],
     components: {
@@ -97,6 +120,17 @@ export function buildDocument() {
       promotionsPaths,
       inquiriesPaths,
       authPaths,
+      businessProfileAdminPaths,
+      outletsAdminPaths,
+      catalogAdminPaths,
+      testimonialsAdminPaths,
+      galleryAdminPaths,
+      faqsAdminPaths,
+      promotionsAdminPaths,
+      inquiriesAdminPaths,
+      mediaPaths,
+      adminUsersPaths,
+      auditPaths,
       maintenancePaths,
     ),
   }
