@@ -15,3 +15,8 @@ export function hhmmToMinutes(value: string): number {
 
 /** A 24-hour "HH:mm" time of day. */
 export const hhmmSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Must be a time as HH:mm')
+
+/** An ISO 8601 date-time with `Z` or an offset ("2026-11-01T00:00:00+07:00"), parsed to a Date (UTC). */
+export const isoDateTimeSchema = z.iso
+  .datetime({ offset: true })
+  .transform((value) => new Date(value))

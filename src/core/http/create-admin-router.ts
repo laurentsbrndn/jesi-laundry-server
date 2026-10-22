@@ -4,6 +4,10 @@ import { adminUsersAdminRouter } from '../../modules/admin-users/index.js'
 import { auditAdminRouter } from '../../modules/audit/index.js'
 import { siteAdminRouter } from '../../modules/business-profile/index.js'
 import { catalogAdminRouter } from '../../modules/catalog/index.js'
+import { faqsAdminRouter } from '../../modules/faqs/index.js'
+import { galleryAdminRouter } from '../../modules/gallery/index.js'
+import { promotionsAdminRouter } from '../../modules/promotions/index.js'
+import { testimonialsAdminRouter } from '../../modules/testimonials/index.js'
 import { outletsAdminRouter } from '../../modules/outlets/index.js'
 import type { AuthModule } from '../../modules/auth/index.js'
 import { createMediaAdminRouter } from '../../modules/media/index.js'
@@ -30,6 +34,10 @@ export function createAdminRouter(auth: AuthModule, mediaRouter?: Router): Route
     siteAdminRouter,
     outletsAdminRouter,
     catalogAdminRouter,
+    testimonialsAdminRouter,
+    galleryAdminRouter,
+    faqsAdminRouter,
+    promotionsAdminRouter,
   )
   router.use(notFound)
   return router

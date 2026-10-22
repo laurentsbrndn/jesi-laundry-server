@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hhmmSchema, hhmmToMinutes, minutesToHHmm } from './time.js'
+import { hhmmSchema, hhmmToMinutes, isoDateTimeSchema, minutesToHHmm } from './time.js'
 
 describe('minutesToHHmm', () => {
   it.each([
@@ -33,6 +33,24 @@ describe('hhmmToMinutes and hhmmSchema', () => {
     'rejects %j',
     (value) => {
       expect(hhmmSchema.safeParse(value).success).toBe(false)
+    },
+  )
+})
+
+describe('isoDateTimeSchema', () => {
+  it('parses Z and offset times to the same instant in UTC', () => {
+    expect(isoDateTimeSchema.parse('2026-11-01T00:00:00+07:00').toISOString()).toBe(
+      '2026-10-31T17:00:00.000Z',
+    )
+    expect(isoDateTimeSchema.parse('2026-10-31T17:00:00Z').toISOString()).toBe(
+      '2026-10-31T17:00:00.000Z',
+    )
+  })
+
+  it.each(['2026-11-01', '2026-11-01T00:00:00', 'not a date', '2026-13-01T00:00:00Z', ''])(
+    'rejects %j',
+    (value) => {
+      expect(isoDateTimeSchema.safeParse(value).success).toBe(false)
     },
   )
 })
