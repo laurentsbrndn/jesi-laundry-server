@@ -36,7 +36,7 @@ src/
 
 ## Security
 - helmet, CORS allowlist from env, `express.json` limit 100kb.
-- Rate limit with a shared store (e.g. Upstash Redis); in-memory limiter only for local/tests.
+- Rate limit sensitive endpoints (login, forms) with a shared store; this project uses a Postgres counter table. An in-memory limiter is only a best-effort brake for cacheable reads.
 - Passwords: argon2id. Admin sessions: opaque token in httpOnly cookie, hash stored in DB. Origin check on state-changing requests.
 - Bot protection (Turnstile/honeypot) on public forms. Hash IPs, never store raw.
 - No secrets in the repo; document every env key in `.env.example`.

@@ -49,7 +49,7 @@ Traffic assumption: low (hundreds to a few thousand visits/day). Optimize for la
 | Media | Cloudinary, signed direct upload from the browser | Avoids Vercel's request body limit (4.5 MB) |
 | Email | Resend | Inquiry notifications |
 | Bot protection | Cloudflare Turnstile + honeypot field | Contact form |
-| Rate limiting | `@upstash/ratelimit` + Upstash Redis (Vercel Marketplace) | In-memory implementation only for local dev/tests |
+| Rate limiting | Postgres counter table (`rate_limit_counters`, see docs/PLAN.md 14.7); formerly Upstash | In-memory implementation only for local dev/tests |
 | Post-response work | `waitUntil` from `@vercel/functions` | Send email without delaying the response |
 | Logging | Pino + pino-http, JSON to stdout | Request id on every log line |
 | Security headers | helmet, cors | |
@@ -93,7 +93,7 @@ server/
 │   │   │                                # origin-check, rate-limit, not-found, error-handler
 │   │   ├── db/prisma.ts                 # PrismaClient singleton with Neon adapter
 │   │   ├── security/                    # sha256 hashing, password (argon2), turnstile
-│   │   ├── rate-limit/                  # RateLimiter interface + upstash + memory implementations
+│   │   ├── rate-limit/                  # RateLimiter interface + Postgres + memory implementations
 │   │   ├── mail/                        # Mailer interface + resend implementation
 │   │   ├── media/                       # Cloudinary client
 │   │   └── utils/                       # slug, phone (E.164 Indonesia), pagination, maps-url, whatsapp-url
@@ -231,8 +231,6 @@ INQUIRY_NOTIFY_TO=                                 # TODO(owner) owner's email
 TURNSTILE_ENABLED=true
 TURNSTILE_SECRET_KEY=
 
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
 
 CRON_SECRET=                                       # Vercel sends it as Bearer token to cron routes
 
@@ -1037,5 +1035,5 @@ No script may be named `dev` with `vercel dev` in it: Vercel CLI refuses to star
 - Business data: WhatsApp number, phone, email, socials, address, exact coordinates, Google Place ID.
 - Real service list and prices.
 - Resend sending domain and notification email.
-- Turnstile site key/secret, Upstash Redis instance, Cloudinary account.
+- Turnstile site key/secret, Cloudinary account.
 - Data retention periods for inquiries.

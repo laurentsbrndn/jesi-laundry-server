@@ -12,6 +12,7 @@ export const RESET_LEVELS = [
   [
     'auditLog',
     'adminSession',
+    'rateLimitCounter',
     'inquiry',
     'testimonial',
     'servicePrice',

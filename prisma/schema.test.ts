@@ -34,8 +34,8 @@ function leadingIndexColumns(source: string): Set<string> {
 }
 
 describe('prisma schema conventions', () => {
-  it('has the 17 models of the spec, one per file', () => {
-    expect(modelFiles).toHaveLength(17)
+  it('has the 18 models, one per file', () => {
+    expect(modelFiles).toHaveLength(18)
     for (const { file, source } of modelFiles) {
       expect(source.match(/^model\s/gm), file).toHaveLength(1)
     }
@@ -72,11 +72,16 @@ describe('prisma schema conventions', () => {
   })
 
   it.each(modelFiles)(
-    '$file: uses UUIDv7 ids except the BusinessProfile singleton',
+    '$file: uses UUIDv7 ids except the BusinessProfile singleton and the rate-limit counter',
     ({ source }) => {
       const model = /^model\s+(\w+)/m.exec(source)?.[1]
+      // The rate-limit counter is keyed by its natural key (limiter, client, and window).
       const expected =
-        model === 'BusinessProfile' ? '@id @default(1)' : '@id @default(uuid(7)) @db.Uuid'
+        model === 'BusinessProfile'
+          ? '@id @default(1)'
+          : model === 'RateLimitCounter'
+            ? 'key       String   @id'
+            : '@id @default(uuid(7)) @db.Uuid'
 
       expect(source).toContain(expected)
     },

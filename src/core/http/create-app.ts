@@ -6,7 +6,7 @@ import { createAuthModule, type AuthModule } from '../../modules/auth/index.js'
 import { createInquiriesRouter } from '../../modules/inquiries/index.js'
 import { healthPublicRouter } from '../../modules/health/index.js'
 import { maintenanceInternalRouter } from '../../modules/maintenance/index.js'
-import { createRateLimiter } from '../rate-limit/create-rate-limiter.js'
+import { createInstanceRateLimiter } from '../rate-limit/create-rate-limiter.js'
 import type { RateLimiter } from '../rate-limit/rate-limiter.js'
 import { errorHandler } from '../middleware/error-handler.js'
 import { httpLogger } from '../middleware/http-logger.js'
@@ -67,7 +67,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(
     '/api/v1',
     createPublicRouter(
-      options.publicLimiter ?? createRateLimiter({ name: 'public', ...PUBLIC_RATE_LIMIT }),
+      options.publicLimiter ?? createInstanceRateLimiter({ name: 'public', ...PUBLIC_RATE_LIMIT }),
       options.inquiriesRouter ?? createInquiriesRouter(),
     ),
   )

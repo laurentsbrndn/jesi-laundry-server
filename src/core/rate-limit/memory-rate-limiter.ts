@@ -7,8 +7,8 @@ interface MemoryRateLimiterOptions {
 }
 
 /**
- * Per-instance sliding window. Only for local development and tests: serverless instances do not
- * share memory, so production uses the Upstash limiter (spec §2).
+ * Per-instance sliding window. Serverless instances do not share memory, so this is only a
+ * best-effort brake (the public API) and never a guarantee (login and inquiries use Postgres).
  */
 export function createMemoryRateLimiter({
   limit,

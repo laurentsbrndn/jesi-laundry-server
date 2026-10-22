@@ -1,0 +1,11 @@
+/// One fixed-window hit counter per limiter, client, and window. The key already holds the window
+/// (`<limiter>:<ip hash>:<window start in ms>`), so one atomic upsert counts a hit; rows are
+/// useless once `expiresAt` has passed and the daily cron deletes them.
+model RateLimitCounter {
+  key       String   @id @db.VarChar(200)
+  count     Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("rate_limit_counters")
+}

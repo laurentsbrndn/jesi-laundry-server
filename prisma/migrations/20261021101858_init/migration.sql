@@ -322,6 +322,15 @@ CREATE TABLE "testimonials" (
     CONSTRAINT "testimonials_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "rate_limit_counters" (
+    "key" VARCHAR(200) NOT NULL,
+    "count" INTEGER NOT NULL,
+    "expires_at" TIMESTAMPTZ(6) NOT NULL,
+
+    CONSTRAINT "rate_limit_counters_pkey" PRIMARY KEY ("key")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "admin_sessions_token_hash_key" ON "admin_sessions"("token_hash");
 
@@ -450,6 +459,9 @@ CREATE INDEX "testimonials_avatar_id_idx" ON "testimonials"("avatar_id");
 
 -- CreateIndex
 CREATE INDEX "testimonials_service_id_idx" ON "testimonials"("service_id");
+
+-- CreateIndex
+CREATE INDEX "rate_limit_counters_expires_at_idx" ON "rate_limit_counters"("expires_at");
 
 -- AddForeignKey
 ALTER TABLE "admin_sessions" ADD CONSTRAINT "admin_sessions_admin_user_id_fkey" FOREIGN KEY ("admin_user_id") REFERENCES "admin_users"("id") ON DELETE CASCADE ON UPDATE CASCADE;

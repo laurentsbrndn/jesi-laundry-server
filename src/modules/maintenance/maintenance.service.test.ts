@@ -6,10 +6,15 @@ const TX = { marker: 'tx' } as unknown as DbTransaction
 const NOW = new Date('2026-12-31T12:00:00.000Z')
 const DAY = 24 * 60 * 60 * 1000
 
-function setup(counts: { sessions?: number; spam?: number; closed?: number } = {}) {
+function setup(
+  counts: { sessions?: number; spam?: number; closed?: number; rateLimits?: number } = {},
+) {
   const repository = {
     deleteExpiredSessions: vi.fn((_now: Date, _tx: DbTransaction) =>
       Promise.resolve(counts.sessions ?? 0),
+    ),
+    deleteExpiredRateLimits: vi.fn((_now: Date, _tx: DbTransaction) =>
+      Promise.resolve(counts.rateLimits ?? 0),
     ),
     deleteInquiriesUnchangedSince: vi.fn(
       (status: 'SPAM' | 'CLOSED', _cutoff: Date, _tx: DbTransaction) =>
@@ -37,6 +42,7 @@ describe('cleanup', () => {
     await subject.cleanup()
 
     expect(repository.deleteExpiredSessions).toHaveBeenCalledWith(NOW, TX)
+    expect(repository.deleteExpiredRateLimits).toHaveBeenCalledWith(NOW, TX)
     expect(repository.deleteInquiriesUnchangedSince).toHaveBeenCalledWith(
       'SPAM',
       new Date(NOW.getTime() - 30 * DAY),
@@ -50,11 +56,16 @@ describe('cleanup', () => {
   })
 
   it('returns the counts, logs them, and records one audit row without an author or personal data', async () => {
-    const { subject, record, info } = setup({ sessions: 3, spam: 2, closed: 1 })
+    const { subject, record, info } = setup({ sessions: 3, spam: 2, closed: 1, rateLimits: 7 })
 
     const result = await subject.cleanup()
 
-    expect(result).toEqual({ expiredSessions: 3, spamInquiries: 2, closedInquiries: 1 })
+    expect(result).toEqual({
+      expiredSessions: 3,
+      expiredRateLimits: 7,
+      spamInquiries: 2,
+      closedInquiries: 1,
+    })
     expect(info).toHaveBeenCalledWith(result, 'Cleanup finished')
     expect(record).toHaveBeenCalledTimes(1)
     expect(record).toHaveBeenCalledWith(
@@ -62,7 +73,13 @@ describe('cleanup', () => {
         adminUserId: null,
         action: 'DELETE',
         entityType: 'maintenance',
-        metadata: { source: 'cron', expiredSessions: 3, spamInquiries: 2, closedInquiries: 1 },
+        metadata: {
+          source: 'cron',
+          expiredSessions: 3,
+          expiredRateLimits: 7,
+          spamInquiries: 2,
+          closedInquiries: 1,
+        },
       },
       TX,
     )
@@ -73,9 +90,22 @@ describe('cleanup', () => {
 
     const result = await subject.cleanup()
 
-    expect(result).toEqual({ expiredSessions: 0, spamInquiries: 0, closedInquiries: 0 })
+    expect(result).toEqual({
+      expiredSessions: 0,
+      expiredRateLimits: 0,
+      spamInquiries: 0,
+      closedInquiries: 0,
+    })
     expect(record).not.toHaveBeenCalled()
     expect(info).toHaveBeenCalledOnce()
+  })
+
+  it('records no audit row when only rate-limit counters were deleted', async () => {
+    const { subject, record } = setup({ rateLimits: 500 })
+
+    await subject.cleanup()
+
+    expect(record).not.toHaveBeenCalled()
   })
 
   it('audits when only one kind of row was deleted', async () => {

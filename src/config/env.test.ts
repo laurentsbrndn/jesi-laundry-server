@@ -120,12 +120,7 @@ describe('parseEnv', () => {
     })
   })
 
-  describe('IP_HASH_SALT, SITE_URL, and Upstash', () => {
-    const UPSTASH = {
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
-    }
-
+  describe('IP_HASH_SALT and SITE_URL', () => {
     it('requires a salt of at least 32 characters', () => {
       expect(() => parseEnv({ ...BASE, IP_HASH_SALT: undefined })).toThrowError(/IP_HASH_SALT/)
       expect(() => parseEnv({ ...BASE, IP_HASH_SALT: 'short' })).toThrowError(/IP_HASH_SALT/)
@@ -140,22 +135,7 @@ describe('parseEnv', () => {
       )
     })
 
-    it('allows no Upstash keys outside production', () => {
-      const parsed = parseEnv({ ...BASE, UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' })
-
-      expect(parsed.UPSTASH_REDIS_REST_URL).toBeUndefined()
-    })
-
-    it('requires both Upstash keys when one is set', () => {
-      expect(() =>
-        parseEnv({ ...BASE, UPSTASH_REDIS_REST_URL: UPSTASH.UPSTASH_REDIS_REST_URL }),
-      ).toThrowError(/UPSTASH_REDIS_REST_TOKEN/)
-      expect(() => parseEnv({ ...BASE, UPSTASH_REDIS_REST_TOKEN: 'token' })).toThrowError(
-        /UPSTASH_REDIS_REST_URL/,
-      )
-    })
-
-    it('requires the Upstash pair in production', () => {
+    it('accepts a complete production configuration (no Redis needed)', () => {
       expect(() => parseEnv({ ...BASE, NODE_ENV: 'production' })).toThrowError(
         /required in production/,
       )
@@ -173,9 +153,9 @@ describe('parseEnv', () => {
         CRON_SECRET: CRON,
       }
 
-      expect(
-        parseEnv({ ...BASE, ...UPSTASH, ...productionExtras, NODE_ENV: 'production' }).NODE_ENV,
-      ).toBe('production')
+      expect(parseEnv({ ...BASE, ...productionExtras, NODE_ENV: 'production' }).NODE_ENV).toBe(
+        'production',
+      )
     })
   })
 
@@ -189,8 +169,6 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://www.jesi.id',
       CLIENT_IP_HEADER: 'x-real-ip',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
       CLOUDINARY_API_KEY: '123456789012345',
       CLOUDINARY_API_SECRET: 'secret-value',
@@ -354,8 +332,6 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://www.jesi.id',
       CLIENT_IP_HEADER: 'x-real-ip',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
       TURNSTILE_ENABLED: 'true',
       TURNSTILE_SECRET_KEY: 'secret',
       RESEND_API_KEY: 're_test',
@@ -467,8 +443,6 @@ describe('parseEnv', () => {
         NODE_ENV: 'production',
         CORS_ORIGINS: 'https://www.jesi.id',
         CLIENT_IP_HEADER: 'x-real-ip',
-        UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-        UPSTASH_REDIS_REST_TOKEN: 'token',
         CLOUDINARY_CLOUD_NAME: 'demo-cloud',
         CLOUDINARY_API_KEY: '123456789012345',
         CLOUDINARY_API_SECRET: 'secret-value',
@@ -489,8 +463,6 @@ describe('parseEnv', () => {
       ...BASE,
       NODE_ENV: 'production',
       CLIENT_IP_HEADER: 'x-real-ip',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
       CLOUDINARY_API_KEY: '123456789012345',
       CLOUDINARY_API_SECRET: 'secret-value',
@@ -548,8 +520,6 @@ describe('parseEnv', () => {
       ...BASE,
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://www.jesi.id',
-      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
       CLOUDINARY_API_KEY: '123456789012345',
       CLOUDINARY_API_SECRET: 'secret-value',

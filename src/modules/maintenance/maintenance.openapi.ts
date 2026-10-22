@@ -7,6 +7,7 @@ export const cleanupResultSchema = describesDto<CleanupResult>()(
   z
     .strictObject({
       expiredSessions: z.int().min(0),
+      expiredRateLimits: z.int().min(0),
       spamInquiries: z.int().min(0),
       closedInquiries: z.int().min(0),
     })
@@ -20,7 +21,7 @@ export const maintenancePaths: ZodOpenApiPathsObject = {
       tags: ['Internal'],
       summary: 'Daily cleanup (called by Vercel Cron)',
       description:
-        'Deletes expired admin sessions and personal data past retention: SPAM inquiries unchanged for ' +
+        'Deletes expired admin sessions and rate-limit counters, and personal data past retention: SPAM inquiries unchanged for ' +
         '30 days and CLOSED inquiries unchanged for 365 days (configurable). Other statuses are never ' +
         'deleted. Not for browsers: it is authenticated by the `CRON_SECRET` bearer token and answers ' +
         '401 when the token is wrong or no secret is configured. Safe to run again.',

@@ -343,6 +343,7 @@ describe.skipIf(!hasTestDatabase)('OpenAPI response contract (Neon test branch)'
       expect(res.status).toBe(200)
       expect(parse(dataOf(cleanupResultSchema), res.body).data).toEqual({
         expiredSessions: 0,
+        expiredRateLimits: 0,
         spamInquiries: 0,
         closedInquiries: 0,
       })

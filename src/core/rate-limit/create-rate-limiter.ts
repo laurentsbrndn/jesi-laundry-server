@@ -1,24 +1,27 @@
-import { env } from '../../config/env.js'
+import { prisma } from '../db/prisma.js'
 import { createMemoryRateLimiter } from './memory-rate-limiter.js'
+import { createPostgresRateLimiter } from './postgres-rate-limiter.js'
 import type { RateLimiter } from './rate-limiter.js'
-import { createRedis, createUpstashRateLimiter } from './upstash-rate-limiter.js'
 
 interface RateLimiterConfig {
-  /** Namespaces the counters, e.g. "public". */
+  /** Namespaces the counters, e.g. "login". */
   name: string
   limit: number
   windowSeconds: number
 }
 
-/** Upstash when configured (required in production), otherwise the in-memory limiter. */
+/** Shared across all serverless instances, stored in Postgres. For limits that must hold. */
 export function createRateLimiter({ name, limit, windowSeconds }: RateLimiterConfig): RateLimiter {
-  if (env.UPSTASH_REDIS_REST_URL !== undefined && env.UPSTASH_REDIS_REST_TOKEN !== undefined) {
-    return createUpstashRateLimiter({
-      redis: createRedis(env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN),
-      limit,
-      windowSeconds,
-      prefix: `jl:rl:${name}`,
-    })
-  }
+  return createPostgresRateLimiter({ db: prisma, name, limit, windowSeconds })
+}
+
+/**
+ * Per instance, in memory, no query. Only a best-effort brake: serverless instances do not share
+ * memory. For limits where one extra query per request is not worth it (the cacheable public API).
+ */
+export function createInstanceRateLimiter({
+  limit,
+  windowSeconds,
+}: RateLimiterConfig): RateLimiter {
   return createMemoryRateLimiter({ limit, windowMs: windowSeconds * 1000 })
 }

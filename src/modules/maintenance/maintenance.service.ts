@@ -7,6 +7,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 export interface CleanupResult {
   expiredSessions: number
+  expiredRateLimits: number
   spamInquiries: number
   closedInquiries: number
 }
@@ -31,7 +32,7 @@ export function createMaintenanceService({
 }: MaintenanceServiceDeps) {
   return {
     /**
-     * Deletes expired sessions and inquiries past retention (UU PDP). Retention counts from the last
+     * Deletes expired sessions and rate-limit counters, and inquiries past retention (UU PDP). Retention counts from the last
      * change (`updatedAt`): an untouched row is as old as its creation, and a row an admin has just
      * closed or marked as spam is never deleted at once. The deletes and the audit row (written only
      * when something was deleted, with counts and no personal data) commit together.
@@ -41,6 +42,7 @@ export function createMaintenanceService({
       const result = await transaction(async (tx) => {
         const counts: CleanupResult = {
           expiredSessions: await repository.deleteExpiredSessions(now, tx),
+          expiredRateLimits: await repository.deleteExpiredRateLimits(now, tx),
           spamInquiries: await repository.deleteInquiriesUnchangedSince(
             'SPAM',
             new Date(now.getTime() - retention.spamDays * DAY_MS),
@@ -52,6 +54,7 @@ export function createMaintenanceService({
             tx,
           ),
         }
+        // Expired rate-limit counters are routine housekeeping and never worth an audit row alone.
         if (counts.expiredSessions + counts.spamInquiries + counts.closedInquiries > 0) {
           await audit.record(
             {

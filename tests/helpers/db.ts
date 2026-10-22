@@ -22,6 +22,7 @@ function deleteAll(prisma: PrismaClient): Record<ResetModel, () => Promise<unkno
   return {
     auditLog: () => prisma.auditLog.deleteMany(),
     adminSession: () => prisma.adminSession.deleteMany(),
+    rateLimitCounter: () => prisma.rateLimitCounter.deleteMany(),
     inquiry: () => prisma.inquiry.deleteMany(),
     testimonial: () => prisma.testimonial.deleteMany(),
     servicePrice: () => prisma.servicePrice.deleteMany(),

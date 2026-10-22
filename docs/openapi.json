@@ -10647,7 +10647,7 @@
           "Internal"
         ],
         "summary": "Daily cleanup (called by Vercel Cron)",
-        "description": "Deletes expired admin sessions and personal data past retention: SPAM inquiries unchanged for 30 days and CLOSED inquiries unchanged for 365 days (configurable). Other statuses are never deleted. Not for browsers: it is authenticated by the `CRON_SECRET` bearer token and answers 401 when the token is wrong or no secret is configured. Safe to run again.",
+        "description": "Deletes expired admin sessions and rate-limit counters, and personal data past retention: SPAM inquiries unchanged for 30 days and CLOSED inquiries unchanged for 365 days (configurable). Other statuses are never deleted. Not for browsers: it is authenticated by the `CRON_SECRET` bearer token and answers 401 when the token is wrong or no secret is configured. Safe to run again.",
         "security": [
           {
             "cronSecret": []
@@ -13698,6 +13698,11 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "expiredRateLimits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
           "spamInquiries": {
             "type": "integer",
             "minimum": 0,
@@ -13711,6 +13716,7 @@
         },
         "required": [
           "expiredSessions",
+          "expiredRateLimits",
           "spamInquiries",
           "closedInquiries"
         ],

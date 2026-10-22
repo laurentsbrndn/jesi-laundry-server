@@ -79,8 +79,6 @@ const envSchema = z
     SEED_ADMIN_PASSWORD: optional(z.string().min(12, 'Must be at least 12 characters')),
     IP_HASH_SALT: z.string().min(32, 'Must be at least 32 characters'),
     SITE_URL: optional(origin),
-    UPSTASH_REDIS_REST_URL: optional(z.url({ protocol: /^https?$/ })),
-    UPSTASH_REDIS_REST_TOKEN: optional(z.string().min(1)),
     TURNSTILE_ENABLED: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.stringbool().default(true),
@@ -187,24 +185,6 @@ const envSchema = z
     }
     if (production && cloudinarySet.length === 0) {
       require('CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET are required in production')
-    }
-
-    // The Upstash pair is all-or-nothing, and mandatory in production (spec §8).
-    const hasUrl = value.UPSTASH_REDIS_REST_URL !== undefined
-    const hasToken = value.UPSTASH_REDIS_REST_TOKEN !== undefined
-    if (hasUrl !== hasToken) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [hasUrl ? 'UPSTASH_REDIS_REST_TOKEN' : 'UPSTASH_REDIS_REST_URL'],
-        message: 'Required when the other Upstash key is set',
-      })
-    }
-    if (value.NODE_ENV === 'production' && !(hasUrl && hasToken)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['UPSTASH_REDIS_REST_URL'],
-        message: 'UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are required in production',
-      })
     }
 
     // The cleanup cron is authenticated by this secret; without it the route can never be called.

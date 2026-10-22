@@ -15,7 +15,7 @@ interface RateLimitOptions {
 
 /**
  * Rejects with 429 + Retry-After once the limit is exceeded. By default it fails open when the store
- * is down, so a Redis outage never takes the public site offline; sensitive endpoints can opt out.
+ * is down, so a database outage never takes the public site offline; sensitive endpoints can opt out.
  */
 export function rateLimit({
   limiter,

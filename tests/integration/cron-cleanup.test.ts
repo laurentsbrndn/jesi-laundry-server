@@ -132,7 +132,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build())
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 2, closedInquiries: 0 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 2, closedInquiries: 0 },
       })
       expect(await remaining()).toEqual([exactly.id, recent.id])
     })
@@ -145,7 +145,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build())
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 0, closedInquiries: 1 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 0, closedInquiries: 1 },
       })
       expect(await remaining()).toEqual([kept.id, keptMiddle.id].sort())
     })
@@ -158,7 +158,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build())
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 0, closedInquiries: 0 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 0, closedInquiries: 0 },
       })
       expect(await prisma.inquiry.count()).toBe(3)
     })
@@ -173,7 +173,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build(undefined, () => new Date()))
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 0, closedInquiries: 0 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 0, closedInquiries: 0 },
       })
       expect(await prisma.inquiry.count()).toBe(2)
     })
@@ -186,7 +186,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build({ spamDays: 7, closedDays: 180 }))
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 1, closedInquiries: 1 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 1, closedInquiries: 1 },
       })
       expect(await remaining()).toEqual([kept.id])
     })
@@ -204,7 +204,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const res = await call(build())
 
       expect(res.body).toEqual({
-        data: { expiredSessions: 2, spamInquiries: 0, closedInquiries: 0 },
+        data: { expiredSessions: 2, expiredRateLimits: 0, spamInquiries: 0, closedInquiries: 0 },
       })
       const left = await prisma.adminSession.findMany()
       expect(left.map((row) => row.id)).toEqual([valid.session.id])
@@ -225,7 +225,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       expect(res.status).toBe(200)
       expect(res.headers['cache-control']).toBe('no-store')
       expect(res.body).toEqual({
-        data: { expiredSessions: 1, spamInquiries: 1, closedInquiries: 2 },
+        data: { expiredSessions: 1, expiredRateLimits: 0, spamInquiries: 1, closedInquiries: 2 },
       })
       const logs = await prisma.auditLog.findMany()
       expect(logs).toHaveLength(1)
@@ -233,7 +233,13 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
         adminUserId: null,
         action: 'DELETE',
         entityType: 'maintenance',
-        metadata: { source: 'cron', expiredSessions: 1, spamInquiries: 1, closedInquiries: 2 },
+        metadata: {
+          source: 'cron',
+          expiredSessions: 1,
+          expiredRateLimits: 0,
+          spamInquiries: 1,
+          closedInquiries: 2,
+        },
       })
       expect(JSON.stringify(logs)).not.toContain('Pelanggan')
       expect(JSON.stringify(logs)).not.toContain('+62812')
@@ -247,7 +253,7 @@ describe.skipIf(!hasTestDatabase)('GET /api/v1/internal/cron/cleanup (Neon test 
       const second = await call(app)
 
       expect(second.body).toEqual({
-        data: { expiredSessions: 0, spamInquiries: 0, closedInquiries: 0 },
+        data: { expiredSessions: 0, expiredRateLimits: 0, spamInquiries: 0, closedInquiries: 0 },
       })
       expect(await prisma.auditLog.count()).toBe(1)
     })
