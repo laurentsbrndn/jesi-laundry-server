@@ -34,6 +34,8 @@ interface AuthServiceDeps {
 
 export interface RequestContext {
   ipHash: string
+  /** Hashes of each place the visitor IP could come from, logged on failed logins (see getClientIp). */
+  ipSources?: Record<string, string | null> | undefined
   userAgent?: string | undefined
 }
 
@@ -68,7 +70,7 @@ export function createAuthService({
       const passwordHash = usable ? user.passwordHash : await passwords.dummyHash()
       const matches = await passwords.verify(passwordHash, credentials.password)
       if (!usable || !matches) {
-        logger.warn({ ipHash: context.ipHash }, 'Failed admin login')
+        logger.warn({ ipHash: context.ipHash, ipSources: context.ipSources }, 'Failed admin login')
         throw new UnauthenticatedError(INVALID_CREDENTIALS_MESSAGE)
       }
 

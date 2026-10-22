@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
 import { getAuth, type AuthContext } from '../../core/auth/auth-context.js'
-import { getClientIp } from '../../core/http/client-ip.js'
+import { describeClientIpSources, getClientIp } from '../../core/http/client-ip.js'
 import { parseCookies } from '../../core/http/cookies.js'
 import { noContent, ok } from '../../core/http/response.js'
 import { validate } from '../../core/middleware/validate.js'
@@ -20,7 +20,11 @@ interface AuthControllerDeps {
 }
 
 function requestContext(req: Request): RequestContext {
-  return { ipHash: hashIp(getClientIp(req)), userAgent: req.get('user-agent') }
+  return {
+    ipHash: hashIp(getClientIp(req)),
+    ipSources: describeClientIpSources(req),
+    userAgent: req.get('user-agent'),
+  }
 }
 
 export function createAuthController({

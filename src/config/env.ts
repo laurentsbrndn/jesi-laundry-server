@@ -17,6 +17,19 @@ function isLocalHost(hostname: string): boolean {
   )
 }
 
+/**
+ * Where the visitor's IP is read from (docs/PLAN.md section 4). "auto" tries x-real-ip, then
+ * x-forwarded-for, then the socket, and is for development and tests only. The others read exactly that
+ * header and ignore the rest: x-vercel-forwarded-for is the one Vercel keeps when a proxy sits on top.
+ */
+export const CLIENT_IP_HEADERS = [
+  'auto',
+  'x-real-ip',
+  'x-forwarded-for',
+  'x-vercel-forwarded-for',
+  'socket',
+] as const
+
 const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ })
 
 /** Treats `KEY=` (empty) like an unset key, so optional values can stay blank in .env. */
@@ -99,6 +112,7 @@ const envSchema = z
     ),
     SESSION_TTL_DAYS: withDefault(z.coerce.number().int().min(1).max(30).default(7)),
     COOKIE_SAMESITE: withDefault(z.enum(['lax', 'none']).default('lax')),
+    CLIENT_IP_HEADER: optional(z.enum(CLIENT_IP_HEADERS)),
     CRON_SECRET: optional(z.string().min(32, 'Must be at least 32 characters')),
     INQUIRY_RETENTION_SPAM_DAYS: withDefault(z.coerce.number().int().min(1).max(3650).default(30)),
     INQUIRY_RETENTION_CLOSED_DAYS: withDefault(
@@ -126,6 +140,16 @@ const envSchema = z
         } else if (isLocalHost(url.hostname)) {
           require('CORS_ORIGINS', `${allowed} is a local address and cannot be allowed in production`)
         }
+      }
+    }
+
+    // The rate limiters key on the visitor's IP. Which header carries it behind the frontend's rewrite
+    // has to be measured on a Preview deployment, so production must name it instead of guessing.
+    if (production) {
+      if (value.CLIENT_IP_HEADER === undefined) {
+        require('CLIENT_IP_HEADER', 'Required in production: name the header that carries the visitor IP (measure it on a Preview deployment, see README)')
+      } else if (value.CLIENT_IP_HEADER === 'auto') {
+        require('CLIENT_IP_HEADER', '"auto" is for development only: name one header in production')
       }
     }
 

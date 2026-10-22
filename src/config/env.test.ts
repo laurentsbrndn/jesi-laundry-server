@@ -161,6 +161,7 @@ describe('parseEnv', () => {
       )
       const productionExtras = {
         CORS_ORIGINS: 'https://www.jesi.id',
+        CLIENT_IP_HEADER: 'x-real-ip',
         CLOUDINARY_CLOUD_NAME: 'demo-cloud',
         CLOUDINARY_API_KEY: '123456789012345',
         CLOUDINARY_API_SECRET: 'secret-value',
@@ -187,6 +188,7 @@ describe('parseEnv', () => {
     const PRODUCTION = {
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://www.jesi.id',
+      CLIENT_IP_HEADER: 'x-real-ip',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
@@ -351,6 +353,7 @@ describe('parseEnv', () => {
     const PRODUCTION = {
       NODE_ENV: 'production',
       CORS_ORIGINS: 'https://www.jesi.id',
+      CLIENT_IP_HEADER: 'x-real-ip',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
       TURNSTILE_ENABLED: 'true',
@@ -463,6 +466,7 @@ describe('parseEnv', () => {
         ...BASE,
         NODE_ENV: 'production',
         CORS_ORIGINS: 'https://www.jesi.id',
+        CLIENT_IP_HEADER: 'x-real-ip',
         UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
         UPSTASH_REDIS_REST_TOKEN: 'token',
         CLOUDINARY_CLOUD_NAME: 'demo-cloud',
@@ -484,6 +488,7 @@ describe('parseEnv', () => {
     const production = {
       ...BASE,
       NODE_ENV: 'production',
+      CLIENT_IP_HEADER: 'x-real-ip',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
@@ -535,6 +540,68 @@ describe('parseEnv', () => {
       expect(
         parseEnv({ ...BASE, NODE_ENV: 'test', CORS_ORIGINS: 'http://127.0.0.1:5173' }).NODE_ENV,
       ).toBe('test')
+    })
+  })
+
+  describe('CLIENT_IP_HEADER', () => {
+    const production = {
+      ...BASE,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://www.jesi.id',
+      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'token',
+      CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'secret-value',
+      TURNSTILE_ENABLED: 'true',
+      TURNSTILE_SECRET_KEY: 'secret',
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'noreply@example.id',
+      INQUIRY_NOTIFY_TO: 'owner@example.id',
+      CRON_SECRET: CRON,
+    }
+
+    it('is unset by default, which means "auto" (development and tests)', () => {
+      expect(parseEnv(BASE).CLIENT_IP_HEADER).toBeUndefined()
+      expect(parseEnv({ ...BASE, CLIENT_IP_HEADER: '' }).CLIENT_IP_HEADER).toBeUndefined()
+    })
+
+    it.each(['auto', 'x-real-ip', 'x-forwarded-for', 'x-vercel-forwarded-for', 'socket'])(
+      'accepts %s outside production',
+      (value) => {
+        expect(parseEnv({ ...BASE, CLIENT_IP_HEADER: value }).CLIENT_IP_HEADER).toBe(value)
+      },
+    )
+
+    it.each(['X-Real-IP', 'cf-connecting-ip', 'forwarded', 'true', '1.2.3.4'])(
+      'rejects %s: only the listed headers are allowed',
+      (value) => {
+        expect(() => parseEnv({ ...BASE, CLIENT_IP_HEADER: value })).toThrowError(
+          /CLIENT_IP_HEADER/,
+        )
+      },
+    )
+
+    it.each(['x-real-ip', 'x-forwarded-for', 'x-vercel-forwarded-for', 'socket'])(
+      'accepts %s in production',
+      (value) => {
+        expect(parseEnv({ ...production, CLIENT_IP_HEADER: value }).CLIENT_IP_HEADER).toBe(value)
+      },
+    )
+
+    it('must be named in production: there is no default, because the right header is measured', () => {
+      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: undefined })).toThrowError(
+        /CLIENT_IP_HEADER: Required in production/,
+      )
+      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: '' })).toThrowError(
+        /CLIENT_IP_HEADER: Required in production/,
+      )
+    })
+
+    it('cannot be "auto" in production', () => {
+      expect(() => parseEnv({ ...production, CLIENT_IP_HEADER: 'auto' })).toThrowError(
+        /"auto" is for development only/,
+      )
     })
   })
 })

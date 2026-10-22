@@ -64,6 +64,7 @@ function setup(
     transaction()
     return work(TX)
   }
+  const logLines: string[] = []
   const service = createAuthService({
     repository,
     audit: { record },
@@ -71,9 +72,9 @@ function setup(
     passwords: { hash, verify, dummyHash: () => Promise.resolve('hashed:dummy-secret') },
     sessionTtlDays: 7,
     clock: () => NOW,
-    logger: pino({ level: 'silent' }),
+    logger: pino({ level: 'warn' }, { write: (line: string) => logLines.push(line) }),
   })
-  return { service, repository, record, verify, hash, transaction }
+  return { service, repository, record, verify, hash, transaction, logLines }
 }
 
 describe('auth service: login', () => {
@@ -116,6 +117,28 @@ describe('auth service: login', () => {
       },
       TX,
     )
+  })
+
+  it('logs the hashed IP sources of a failed login, so the right header can be measured', async () => {
+    const { service, logLines } = setup()
+    const ipSources = { 'x-real-ip': 'a'.repeat(64), 'x-vercel-forwarded-for': null }
+
+    await expect(
+      service.login({ ...credentials, password: 'wrong' }, { ...CONTEXT, ipSources }),
+    ).rejects.toBeInstanceOf(UnauthenticatedError)
+
+    const entry = JSON.parse(logLines.at(-1) ?? '{}') as Record<string, unknown>
+    expect(entry).toMatchObject({ msg: 'Failed admin login', ipHash: CONTEXT.ipHash, ipSources })
+    expect(logLines.join('\n')).not.toContain('wrong')
+    expect(logLines.join('\n')).not.toContain(USER.email)
+  })
+
+  it('logs nothing about the IP sources when the login succeeds', async () => {
+    const { service, logLines } = setup()
+
+    await service.login(credentials, { ...CONTEXT, ipSources: { socket: 'b'.repeat(64) } })
+
+    expect(logLines).toEqual([])
   })
 
   it('issues a new token on every login', async () => {
