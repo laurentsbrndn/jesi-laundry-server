@@ -6,7 +6,12 @@ import { env } from '../../config/env.js'
 import { createRequireAuth } from '../../core/middleware/require-auth.js'
 import { createRateLimiter } from '../../core/rate-limit/create-rate-limiter.js'
 import type { RateLimiter } from '../../core/rate-limit/rate-limiter.js'
-import { getDummyPasswordHash, hashPassword, verifyPassword } from '../../core/security/password.js'
+import {
+  getDummyPasswordHash,
+  hashPassword,
+  verifyPassword,
+  warmDummyPasswordHash,
+} from '../../core/security/password.js'
 import { auditService } from '../audit/index.js'
 import { cookieSettingsFromEnv, type SessionCookieSettings } from './auth.cookie.js'
 import { createAuthController } from './auth.controller.js'
@@ -35,6 +40,8 @@ export interface AuthModule {
 
 /** Builds the auth module. Real services by default; limiters, clock, and cookie are replaceable. */
 export function createAuthModule(overrides: AuthOverrides = {}): AuthModule {
+  // Ready before the first login, so a failed login never pays for creating the dummy hash.
+  warmDummyPasswordHash()
   const clock = overrides.clock ?? (() => new Date())
   const service = createAuthService({
     repository: createAuthRepository(prisma),

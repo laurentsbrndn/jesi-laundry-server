@@ -6,6 +6,17 @@ const origin = z.url({ protocol: /^https?$/ }).refine((value) => new URL(value).
   error: 'Must be an origin (scheme://host[:port]) without path or trailing slash',
 })
 
+/** Hosts that only exist on the machine of whoever is browsing, never a real frontend. */
+function isLocalHost(hostname: string): boolean {
+  return (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname === '[::1]' ||
+    hostname === '0.0.0.0' ||
+    /^127\./.test(hostname)
+  )
+}
+
 const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ })
 
 /** Treats `KEY=` (empty) like an unset key, so optional values can stay blank in .env. */
@@ -104,6 +115,19 @@ const envSchema = z
       ctx.addIssue({ code: 'custom', path: [key], message })
     }
     const production = value.NODE_ENV === 'production'
+
+    // CORS: a production allowlist holds the real frontend over https. A leftover
+    // http://localhost:5173 would let any local app on a visitor's machine pass CORS and the Origin check.
+    if (production) {
+      for (const allowed of value.CORS_ORIGINS) {
+        const url = new URL(allowed)
+        if (url.protocol !== 'https:') {
+          require('CORS_ORIGINS', `${allowed} must use https in production`)
+        } else if (isLocalHost(url.hostname)) {
+          require('CORS_ORIGINS', `${allowed} is a local address and cannot be allowed in production`)
+        }
+      }
+    }
 
     // Turnstile: the secret is needed while enabled; it can never be off in production (spec §7).
     if (value.TURNSTILE_ENABLED && value.TURNSTILE_SECRET_KEY === undefined) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDummyPasswordHash, hashPassword, verifyPassword } from './password.js'
 
 describe('passwords', () => {
@@ -33,5 +33,57 @@ describe('passwords', () => {
     expect(first.startsWith('$argon2id$')).toBe(true)
     expect(await getDummyPasswordHash()).toBe(first)
     await expect(verifyPassword(first, 'correct horse battery')).resolves.toBe(false)
+  })
+})
+
+describe('the dummy hash is ready before the first failed login', () => {
+  afterEach(() => {
+    vi.doUnmock('@node-rs/argon2')
+    vi.resetModules()
+  })
+
+  async function freshModule() {
+    vi.resetModules()
+    const hash = vi.fn((_password: string) => Promise.resolve('$argon2id$dummy'))
+    vi.doMock('@node-rs/argon2', () => ({ hash, verify: vi.fn() }))
+    const module = await import('./password.js')
+    return { module, hash }
+  }
+
+  it('is not computed at import, but warming starts the work right away', async () => {
+    const { module, hash } = await freshModule()
+    expect(hash).not.toHaveBeenCalled()
+
+    module.warmDummyPasswordHash()
+
+    expect(hash).toHaveBeenCalledTimes(1)
+  })
+
+  it('is computed once: the first login after warming reuses the same promise', async () => {
+    const { module, hash } = await freshModule()
+
+    module.warmDummyPasswordHash()
+    module.warmDummyPasswordHash()
+    const first = await module.getDummyPasswordHash()
+    const second = await module.getDummyPasswordHash()
+
+    expect(hash).toHaveBeenCalledTimes(1)
+    expect(first).toBe('$argon2id$dummy')
+    expect(second).toBe(first)
+  })
+
+  it('forgets a failed warm-up, so the next login retries instead of failing for good', async () => {
+    vi.resetModules()
+    const hash = vi
+      .fn((_password: string) => Promise.resolve('$argon2id$ok'))
+      .mockRejectedValueOnce(new Error('out of memory'))
+    vi.doMock('@node-rs/argon2', () => ({ hash, verify: vi.fn() }))
+    const module = await import('./password.js')
+
+    module.warmDummyPasswordHash()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    await expect(module.getDummyPasswordHash()).resolves.toBe('$argon2id$ok')
+    expect(hash).toHaveBeenCalledTimes(2)
   })
 })

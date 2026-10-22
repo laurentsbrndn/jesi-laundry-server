@@ -160,6 +160,7 @@ describe('parseEnv', () => {
         /required in production/,
       )
       const productionExtras = {
+        CORS_ORIGINS: 'https://www.jesi.id',
         CLOUDINARY_CLOUD_NAME: 'demo-cloud',
         CLOUDINARY_API_KEY: '123456789012345',
         CLOUDINARY_API_SECRET: 'secret-value',
@@ -185,6 +186,7 @@ describe('parseEnv', () => {
     }
     const PRODUCTION = {
       NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://www.jesi.id',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
       CLOUDINARY_CLOUD_NAME: 'demo-cloud',
@@ -348,6 +350,7 @@ describe('parseEnv', () => {
     }
     const PRODUCTION = {
       NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://www.jesi.id',
       UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
       UPSTASH_REDIS_REST_TOKEN: 'token',
       TURNSTILE_ENABLED: 'true',
@@ -459,6 +462,7 @@ describe('parseEnv', () => {
       const production = {
         ...BASE,
         NODE_ENV: 'production',
+        CORS_ORIGINS: 'https://www.jesi.id',
         UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
         UPSTASH_REDIS_REST_TOKEN: 'token',
         CLOUDINARY_CLOUD_NAME: 'demo-cloud',
@@ -473,6 +477,64 @@ describe('parseEnv', () => {
 
       expect(() => parseEnv(production)).toThrowError(/CRON_SECRET: Required in production/)
       expect(parseEnv({ ...production, CRON_SECRET: CRON }).CRON_SECRET).toBe(CRON)
+    })
+  })
+
+  describe('CORS_ORIGINS in production', () => {
+    const production = {
+      ...BASE,
+      NODE_ENV: 'production',
+      UPSTASH_REDIS_REST_URL: 'https://example.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'token',
+      CLOUDINARY_CLOUD_NAME: 'demo-cloud',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'secret-value',
+      TURNSTILE_ENABLED: 'true',
+      TURNSTILE_SECRET_KEY: 'secret',
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'noreply@example.id',
+      INQUIRY_NOTIFY_TO: 'owner@example.id',
+      CRON_SECRET: CRON,
+    }
+
+    it('accepts https origins of a real frontend', () => {
+      const parsed = parseEnv({
+        ...production,
+        CORS_ORIGINS: 'https://www.jesi.id, https://jesi-laundry.vercel.app',
+      })
+
+      expect(parsed.CORS_ORIGINS).toEqual([
+        'https://www.jesi.id',
+        'https://jesi-laundry.vercel.app',
+      ])
+    })
+
+    it.each([
+      ['an http origin', 'http://www.jesi.id', /must use https in production/],
+      ['http://localhost', 'http://localhost:5173', /must use https in production/],
+      ['https://localhost', 'https://localhost:5173', /local address/],
+      ['https://127.0.0.1', 'https://127.0.0.1:8443', /local address/],
+      ['another 127.x address', 'https://127.1.2.3', /local address/],
+      ['an IPv6 loopback', 'https://[::1]:5173', /local address/],
+      ['0.0.0.0', 'https://0.0.0.0:5173', /local address/],
+      ['a *.localhost name', 'https://app.localhost', /local address/],
+    ])('refuses %s', (_case, origins, message) => {
+      expect(() => parseEnv({ ...production, CORS_ORIGINS: origins })).toThrowError(message)
+    })
+
+    it('refuses a list in which only one origin is a leftover from development', () => {
+      expect(() =>
+        parseEnv({ ...production, CORS_ORIGINS: 'https://www.jesi.id,http://localhost:5173' }),
+      ).toThrowError(/CORS_ORIGINS: http:\/\/localhost:5173 must use https/)
+    })
+
+    it('still allows http and localhost outside production (development and tests)', () => {
+      expect(parseEnv({ ...BASE, CORS_ORIGINS: 'http://localhost:5173' }).CORS_ORIGINS).toEqual([
+        'http://localhost:5173',
+      ])
+      expect(
+        parseEnv({ ...BASE, NODE_ENV: 'test', CORS_ORIGINS: 'http://127.0.0.1:5173' }).NODE_ENV,
+      ).toBe('test')
     })
   })
 })

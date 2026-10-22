@@ -27,3 +27,14 @@ export function getDummyPasswordHash(): Promise<string> {
   dummyHash ??= hashPassword(`dummy-${crypto.randomUUID()}`)
   return dummyHash
 }
+
+/**
+ * Starts computing the dummy hash now. It is created on first use otherwise, so the first failed
+ * login for an unknown account on a fresh serverless instance would take one extra argon2 hash and
+ * give away that the account does not exist. A failure clears the cache so a later call retries.
+ */
+export function warmDummyPasswordHash(): void {
+  getDummyPasswordHash().catch(() => {
+    dummyHash = undefined
+  })
+}
