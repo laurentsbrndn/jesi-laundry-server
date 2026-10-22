@@ -1,8 +1,10 @@
 # Continuous integration, and the manual production migration.
 #
-# - Every push to main and every pull request runs lint, typecheck, the OpenAPI check, and the tests.
+# - Every push to main and every pull request runs lint, typecheck, the OpenAPI check, and the unit
+#   tests (the ones that need no database). The integration tests are NOT run here: they run on the
+#   owner's laptop with `npm test` before a push (see docs/CI_CD.md for why, and how to add them later).
 # - Production migrations are NEVER automatic: they run only when the owner starts this workflow by
-#   hand and ticks "migrate_production" (see docs/CI_CD.md for why, and for the secrets this file needs).
+#   hand and ticks "migrate_production" (docs/CI_CD.md explains why, and the one secret this file needs).
 # - Vercel builds and deploys on its own; it never runs migrations.
 
 name: CI
@@ -29,15 +31,10 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, typecheck, OpenAPI, tests
+    name: Lint, typecheck, OpenAPI, unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    # All integration tests share ONE Neon branch (`test`) and delete its data before each test, so
-    # two runs at the same time would break each other. Runs wait in a queue instead of cancelling.
-    concurrency:
-      group: neon-test-branch
-      cancel-in-progress: false
-      queue: max
+    timeout-minutes: 15
+    # No secrets and no database here: the unit tests run on fake dependencies.
     steps:
       - name: Check out the code
         uses: actions/checkout@v7.0.1
@@ -62,22 +59,8 @@ jobs:
       - name: Check that docs/openapi.json is up to date
         run: npm run docs:openapi:check
 
-      # Without the secret the integration tests would be skipped and the run would still be green.
-      - name: Check that the test database secret is set
-        env:
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-        run: |
-          if [ -z "$TEST_DATABASE_URL" ]; then
-            echo "::error title=TEST_DATABASE_URL is empty::Add the repository secret TEST_DATABASE_URL (see docs/CI_CD.md). Integration tests would be skipped without it."
-            exit 1
-          fi
-
-      # Only the test step sees the database URL. Every other variable the tests need is set in
-      # vitest.config.ts, so no .env file is required.
-      - name: Test
-        env:
-          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
-        run: npm test
+      - name: Unit tests
+        run: npm run test:unit
 
   migrate-production:
     name: Apply migrations to production

@@ -1,57 +1,85 @@
 # CI/CD: GitHub Actions, secret, dan deploy
 
-Dokumen ini untuk pemilik proyek. Isinya: apa yang dijalankan otomatis, daftar secret GitHub yang **harus** dibuat (nama persis), langkah membuatnya, dan cara menjalankan migrasi produksi. Workflow-nya ada di `.github/workflows/ci.yml`.
+Dokumen ini untuk pemilik proyek. Isinya: apa yang dijalankan otomatis, **satu** secret GitHub yang harus dibuat (nama persis), langkah membuatnya, cara menjalankan migrasi produksi, dan jalur upgrade bila CI kelak ingin menjalankan tes integrasi. Workflow-nya ada di `.github/workflows/ci.yml`.
 
 ## Ringkasan
 
 | Kejadian                                                                                   | Yang terjadi                                                                                                            |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Push ke `main` atau pull request ke `main`                                                 | Job `verify`: `npm ci`, lint, typecheck, `docs:openapi:check`, `npm test` (branch Neon `test`)                          |
+| Push ke `main` atau pull request ke `main`                                                 | Job `verify`: `npm ci`, lint, typecheck, `docs:openapi:check`, `npm run test:unit`                                      |
 | Anda menjalankan workflow CI **secara manual** dengan kotak `migrate_production` dicentang | Job `verify` jalan dulu; kalau hijau, job `migrate-production` menjalankan `prisma migrate deploy` ke database produksi |
 | Push ke `main`                                                                             | Vercel membangun dan men-deploy sendiri. **Vercel tidak pernah menjalankan migrasi.**                                   |
 
 Migrasi produksi sengaja **tidak otomatis** (alasannya di bagian "Kenapa manual").
 
+## Tes integrasi TIDAK dijalankan di CI
+
+CI hanya menjalankan `npm run test:unit`: seluruh tes yang tidak butuh database (sekitar 1.100 tes, `tests/integration` dikecualikan). Tes integrasi (sekitar 420 tes, dijalankan terhadap branch Neon `test`) **tidak dijalankan di CI**. Karena itu:
+
+> **Jalankan `npm test` (suite penuh, termasuk tes integrasi) di laptop Anda sebelum setiap push ke `main`.** CI yang hijau berarti lint, typecheck, dokumen OpenAPI, dan tes tanpa database lulus; tidak berarti perilaku terhadap database sudah teruji.
+
+Alasannya jarak: runner GitHub berada jauh dari Neon di Singapura, dan setiap tes integrasi melakukan puluhan round trip database (data diperiksa dan di-reset sebelum tiap tes). Suite penuh dari laptop Anda (setelah reset dipercepat, lihat tabel di bawah) memakai sekitar 6 menit; dari runner GitHub latensinya jauh lebih tinggi. Angka CI belum pernah diukur dan sengaja tidak ditebak di sini. Dengan satu branch `test` bersama, dua suite juga tidak boleh berjalan bersamaan, yang tidak bisa dijamin oleh CI untuk run dari laptop.
+
+Yang terukur dari laptop (latensi satu round trip ke Neon sekitar 31 ms):
+
+| Pengukuran                                               | Hasil                                                                                                    |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `npm run test:unit` (78 file, 1.121 tes, tanpa database) | sekitar 7 sampai 9 detik                                                                                 |
+| `npm run lint`                                           | sekitar 6 detik                                                                                          |
+| Reset database sebelum setiap tes integrasi              | 19 round trip (591 ms) diturunkan menjadi 4 (163 ms)                                                     |
+| `npm test` penuh (101 file, 1.543 tes)                   | sebelum: 905 dan 972 detik (dua run pada hari yang sama, database sedang lambat); sesudah: **342 detik** |
+
+`timeout-minutes: 15` pada job `verify` adalah batas longgar untuk instalasi ditambah langkah di atas; perkecil setelah run pertama di GitHub menunjukkan durasi sebenarnya.
+
+### Jalur upgrade: menjalankan tes integrasi di CI
+
+Bila suatu hari tes integrasi ingin dijalankan di CI, jalur yang direkomendasikan adalah **Postgres service container** di runner (database berjalan di mesin yang sama, jadi latensinya hampir nol), bukan Neon. Yang perlu dikerjakan, sebagai sub-fase tersendiri yang harus Anda setujui dulu:
+
+1. Menambah `services: postgres:` pada job CI, lengkap dengan healthcheck, dan menjalankan `prisma migrate deploy` ke database itu.
+2. Membuat klien database tes (dan aplikasi yang diuji) bisa memakai `@prisma/adapter-pg` untuk Postgres biasa, lewat satu saklar env, karena `@prisma/adapter-neon` hanya bisa bicara ke endpoint Neon. Ini menyentuh `src/core/db/prisma.ts` dan `tests/helpers/db.ts`.
+3. Menjalankan `npm test` (bukan hanya `test:unit`) di CI. Tanpa antrean `neon-test-branch`, karena tiap run punya database sendiri.
+
+Konsekuensi: CI lalu menguji terhadap Postgres biasa, bukan Neon asli (perilaku pooler dan driver bisa berbeda). Menjalankan `npm test` terhadap branch Neon dari laptop tetap berguna sebelum rilis.
+
 ## Daftar secret dan variabel GitHub
 
-Semua dibuat di: repositori GitHub, **Settings → Secrets and variables → Actions**.
+Dibuat di: repositori GitHub, **Settings → Secrets and variables → Actions**.
 
-### Repository secrets (tab "Secrets")
+### Repository secrets
 
-| Nama persis                        | Dipakai oleh                                         | Isi                                                                     | Sumber                                                                                                                                            |
-| ---------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TEST_DATABASE_URL`                | job `verify` (langkah pengecekan dan langkah `Test`) | Connection string Postgres branch Neon **`test`**                       | Nilai yang sama dengan `TEST_DATABASE_URL` di file `.env` lokal Anda. Neon Console, proyek Anda, **Branches**, branch `test`, tombol **Connect**. |
-| `PRODUCTION_DATABASE_URL_UNPOOLED` | job `migrate-production` (dua langkah Prisma)        | Connection string **langsung (tanpa `-pooler`)** branch Neon **`main`** | Neon Console, **Branches**, branch `main`, **Connect**, **matikan** centang "Connection pooling", salin string-nya.                               |
+| Nama persis                        | Dipakai oleh                                       | Isi                                                                     | Sumber                                                                                                              |
+| ---------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PRODUCTION_DATABASE_URL_UNPOOLED` | job `migrate-production` (dua langkah Prisma saja) | Connection string **langsung (tanpa `-pooler`)** branch Neon **`main`** | Neon Console, **Branches**, branch `main`, **Connect**, **matikan** centang "Connection pooling", salin string-nya. |
+
+Hanya satu secret. Job `verify` tidak memakai secret apa pun dan tidak menyentuh database.
 
 ### Variabel (tab "Variables")
 
-**Tidak ada.** Semua nilai lain yang dibutuhkan test di CI (`NODE_ENV`, `CORS_ORIGINS`, `IP_HASH_SALT` untuk test, `TURNSTILE_ENABLED=false`, kosongnya kunci Resend, dan seterusnya) sudah ditetapkan di `vitest.config.ts`, jadi **CI tidak butuh file `.env`**. Test tidak memanggil Cloudinary, Resend, atau Turnstile yang asli.
+**Tidak ada.**
 
 ### Yang TIDAK boleh dilakukan
 
-- Jangan membuat secret bernama `DATABASE_URL` atau `DATABASE_URL_UNPOOLED` di GitHub untuk job test. Test menolak berjalan bila `TEST_DATABASE_URL` menunjuk database yang sama dengan `DATABASE_URL`.
-- Jangan mengisi `TEST_DATABASE_URL` dengan URL branch `main` atau `dev`: seluruh isi database itu **dihapus** sebelum setiap test.
+- Jangan membuat secret `TEST_DATABASE_URL` di GitHub: CI tidak menjalankan tes integrasi, dan isi database branch itu **dihapus** oleh tes.
+- Jangan membuat secret bernama `DATABASE_URL` untuk job mana pun.
 - Jangan menaruh nilai-nilai ini di repositori, di issue, atau di log.
 
 ## Langkah pembuatan (pertama kali)
 
 1. **Pastikan repositori GitHub sudah berisi kode ini** (Anda yang melakukan push; saya tidak melakukannya).
-2. **Ambil URL branch `test`**: buka file `.env` lokal Anda sendiri dan salin nilai `TEST_DATABASE_URL` (jangan ditempel ke chat). Alternatifnya ambil dari Neon Console seperti di tabel.
-3. **Ambil URL langsung branch `main`**: Neon Console, branch `main`, **Connect**, matikan "Connection pooling", pilih role dan database, salin. Bentuknya `postgresql://role:password@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require` (host **tanpa** `-pooler`).
-4. **Buat secret pertama**: GitHub, repositori, **Settings → Secrets and variables → Actions → New repository secret**. Name: `TEST_DATABASE_URL`. Secret: tempel nilainya. **Add secret**.
-5. **Buat secret kedua** dengan cara yang sama: Name `PRODUCTION_DATABASE_URL_UNPOOLED`.
-6. **Periksa izin Actions**: **Settings → Actions → General**. "Actions permissions" harus mengizinkan Actions berjalan. Pada "Workflow permissions" pilih **Read repository contents and packages permissions** (workflow sudah meminta `contents: read` sendiri).
-7. **Jalankan CI pertama**: push ke `main` (atau buka pull request). Buka tab **Actions** dan lihat job `verify`. Bila gagal di langkah "Check that the test database secret is set", secret `TEST_DATABASE_URL` belum dibuat atau namanya salah.
+2. **Ambil URL langsung branch `main`**: Neon Console, branch `main`, **Connect**, matikan "Connection pooling", pilih role dan database, salin. Bentuknya `postgresql://role:password@ep-xxxx.ap-southeast-1.aws.neon.tech/neondb?sslmode=require` (host **tanpa** `-pooler`).
+3. **Buat secret**: GitHub, repositori, **Settings → Secrets and variables → Actions → New repository secret**. Name: `PRODUCTION_DATABASE_URL_UNPOOLED`. Secret: tempel nilainya. **Add secret**.
+4. **Periksa izin Actions**: **Settings → Actions → General**. "Actions permissions" harus mengizinkan Actions berjalan. Pada "Workflow permissions" pilih **Read repository contents and packages permissions** (workflow sudah meminta `contents: read` sendiri).
+5. **Jalankan CI pertama**: push ke `main` (atau buka pull request), setelah `npm test` lulus di laptop. Buka tab **Actions** dan lihat job `verify`.
 
 ## Menjalankan migrasi produksi (manual)
 
-Lakukan ini **setelah** perubahan skema ter-commit di `main` dan CI-nya hijau, dan **sebelum** (atau bersamaan dengan) deploy kode yang membutuhkannya (lihat "Urutan migrasi dan deploy").
+Lakukan ini **setelah** perubahan skema ter-commit di `main`, CI-nya hijau, dan `npm test` lulus di laptop, dan **sebelum** (atau bersamaan dengan) deploy kode yang membutuhkannya (lihat "Urutan migrasi dan deploy").
 
 1. GitHub, tab **Actions**, pilih workflow **CI** di kolom kiri, tombol **Run workflow**.
 2. **Use workflow from**: pilih branch `main` (workflow menolak branch lain).
 3. Centang `migrate_production`.
 4. Pada `confirm` ketik persis `migrate-production`.
-5. **Run workflow**. Job `verify` jalan dulu (sekitar 7 menit). Bila hijau, job `migrate-production` mulai: ia menampilkan status migrasi, lalu menjalankan `prisma migrate deploy`.
+5. **Run workflow**. Job `verify` jalan dulu. Bila hijau, job `migrate-production` mulai: ia menampilkan status migrasi, lalu menjalankan `prisma migrate deploy`.
 6. Baca log "Show the migration status of production" untuk melihat migrasi mana yang tertunda, dan log berikutnya untuk hasilnya.
 
 Bila salah satu syarat tidak terpenuhi (kotak tidak dicentang, teks konfirmasi salah, branch bukan `main`), job migrasi dilewati (muncul abu-abu "skipped") dan database produksi tidak disentuh.
@@ -67,10 +95,6 @@ Rancangan awal: setiap push ke `main` menjalankan `migrate deploy`, di GitHub En
 Konsekuensinya: secret produksi disimpan sebagai _repository secret_, jadi siapa pun yang punya akses tulis ke repositori bisa membuat workflow yang membacanya. Itu aman selama hanya Anda yang punya akses tulis; jangan menambahkan kolaborator tanpa memikirkan hal ini.
 
 **Beralih ke persetujuan GitHub** (bila repositori dijadikan publik atau akun ditingkatkan): buka **Settings → Environments → New environment**, namai `production`. Bila opsi **Required reviewers** muncul, centang dan tambahkan akun Anda. Pindahkan secret `PRODUCTION_DATABASE_URL_UNPOOLED` ke environment itu (**Environment secrets**) dan hapus yang di tingkat repositori. Lalu di `.github/workflows/ci.yml`, pada job `migrate-production`, tambahkan satu baris `environment: production` (ada komentar penandanya). Setelah itu job menunggu persetujuan Anda sebelum bisa membaca secret.
-
-## Antrean test (satu branch Neon untuk semua)
-
-Semua test integrasi memakai satu branch Neon `test` dan menghapus datanya sebelum tiap test, jadi dua run tidak boleh berjalan bersamaan. Job `verify` memakai `concurrency` dengan grup `neon-test-branch` dan `queue: max`: run berikutnya **mengantre** (sampai 100) dan tidak membatalkan run yang sedang berjalan. Jangan menjalankan `npm test` dari laptop Anda saat CI sedang berjalan, karena memakai branch yang sama.
 
 ## Urutan migrasi dan deploy
 
@@ -88,4 +112,6 @@ Vercel men-deploy kode begitu `main` berubah, sedangkan migrasi manual. Karena i
 
 ## Yang tidak dilakukan saat menulis workflow ini
 
-Workflow hanya ditulis dan diperiksa secara lokal (sintaks YAML dan tes invarian di `tests/ci/workflow.test.ts`). Tidak ada panggilan ke GitHub, Vercel, atau database produksi, dan `migrate deploy` tidak pernah dijalankan. Run pertama di GitHub baru akan terjadi setelah Anda membuat secret dan melakukan push.
+Workflow hanya ditulis dan diperiksa secara lokal (sintaks YAML dan tes invarian di `tests/ci/`). Tidak ada panggilan ke GitHub, Vercel, atau database produksi, dan `migrate deploy` tidak pernah dijalankan. Run pertama di GitHub baru akan terjadi setelah Anda membuat secret dan melakukan push.
+
+Catatan pengukuran: kecepatan Neon berubah dari hari ke hari (run penuh sebelumnya pernah hanya 429 detik untuk suite yang lebih kecil), jadi selisih 972 ke 342 detik bukan hanya akibat reset yang lebih cepat. Penghematan yang bisa dihitung langsung dari reset adalah sekitar 0,43 detik per tes x 416 tes, kira-kira 3 menit pada latensi 31 ms.
