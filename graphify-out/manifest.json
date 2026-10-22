@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "vercel.json": {
-    "mtime": 1792644145.3105702,
-    "seen": 1792644774.384084,
-    "ast_hash": "6a1d31ad6728436c5d8aeb558e4ec286",
+    "mtime": 1792651270.9813406,
+    "seen": 1792653309.520162,
+    "ast_hash": "8a422dce7061dc4188efa8d60567e1a1",
     "semantic_hash": ""
   },
   "vitest.config.ts": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1792648439.363386,
-    "seen": 1792649018.624916,
-    "ast_hash": "bc5d6c3621d1f41eb869bff60117dffc",
+    "mtime": 1792651317.3089683,
+    "seen": 1792653309.520212,
+    "ast_hash": "7ae860779774fde9e2ac8e68c30b56fc",
     "semantic_hash": ""
   },
   "docs/PROMPT_JESI_LAUNDRY_BACKEND.md": {
@@ -2151,6 +2151,24 @@
     "mtime": 1792648233.1373284,
     "seen": 1792649018.624819,
     "ast_hash": "3862377b666999540a833246d72f9fdc",
+    "semantic_hash": ""
+  },
+  "tests/ci/workflow.test.ts": {
+    "mtime": 1792651285.6361775,
+    "seen": 1792653309.519743,
+    "ast_hash": "b65149f2516f270be76a1eb27a54cb2c",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1792651299.6158416,
+    "seen": 1792653309.520189,
+    "ast_hash": "2995f6f81cd3887bb52328e0ca7524a2",
+    "semantic_hash": ""
+  },
+  "docs/CI_CD.md": {
+    "mtime": 1792651270.976616,
+    "seen": 1792653309.5202,
+    "ast_hash": "1f15c2148ae88e62dba87c05a1d7484b",
     "semantic_hash": ""
   }
 }
